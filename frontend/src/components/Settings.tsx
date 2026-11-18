@@ -585,20 +585,22 @@ const notifyKinds = ['new_mail', 'sync_error', 'auth_error', 'reauth_required', 
 
 function Notifications() {
   const settings = useStore((s) => s.settings)
-  const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied')
+  // The Notification API only exists in secure contexts (HTTPS or localhost).
+  const insecure = !window.isSecureContext || typeof Notification === 'undefined'
+  const [perm, setPerm] = useState<NotificationPermission>(insecure ? 'denied' : Notification.permission)
   return (
     <div className="card form">
       <label className="setting toggle">
         <span>
           {t('set.browserNotif')}
-          <span className="muted small block">{perm === 'denied' ? t('set.browserNotifDenied') : t('set.browserNotifHint')}</span>
+          <span className="muted small block">{insecure ? t('set.browserNotifInsecure') : perm === 'denied' ? t('set.browserNotifDenied') : t('set.browserNotifHint')}</span>
         </span>
         <input
           type="checkbox"
           disabled={perm === 'denied'}
           checked={settings.browserNotifications === 'true' && perm === 'granted'}
           onChange={async (e) => {
-            if (e.target.checked && typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
+            if (e.target.checked && !insecure && Notification.permission !== 'granted') {
               const p = await Notification.requestPermission()
               setPerm(p)
               if (p !== 'granted') return

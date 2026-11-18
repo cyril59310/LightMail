@@ -412,7 +412,7 @@ func (s *folderSync) publish(f *store.Folder, newCount int) {
 }
 
 func (s *folderSync) notifyNew(f *store.Folder, n int) {
-	msgs, err := s.w.e.db.ListMessages(s.ctx, store.MessageFilter{UserID: s.a.UserID, FolderID: f.ID, Limit: 1})
+	msgs, err := s.w.e.db.ListMessages(s.ctx, store.MessageFilter{UserID: s.a.UserID, FolderID: f.ID, Sort: store.SortArrival, Limit: 1})
 	if err != nil || len(msgs) == 0 || msgs[0].Seen {
 		return
 	}

@@ -330,6 +330,7 @@ const en: Dict = {
   'set.browserNotif': 'Browser notifications',
   'set.browserNotifHint': 'Shows a system notification for new messages while the tab is open.',
   'set.browserNotifDenied': 'Notifications are blocked by the browser.',
+  'set.browserNotifInsecure': 'Browser notifications require HTTPS (or localhost).',
   'set.notifyKind.new_mail': 'New messages',
   'set.notifyKind.sync_error': 'Synchronisation failures',
   'set.notifyKind.auth_error': 'Authentication errors',

@@ -11,18 +11,23 @@ const refreshFolders = debounce(() => void loadFolders().catch(() => {}), 500)
 const refreshLists = debounce(() => bumpLists(), 400)
 const refreshAccounts = debounce(() => void loadAccounts().catch(() => {}), 300)
 
-function browserNotify(title: string, body: string) {
-  if (getState().settings.browserNotifications !== 'true') return
-  if (!('Notification' in window) || Notification.permission !== 'granted') return
-  if (document.visibilityState === 'visible' && document.hasFocus()) return
+// browserNotify shows a system notification while the app is in the
+// background. Returns false when nothing was shown (the caller then falls
+// back to an in-app toast).
+function browserNotify(title: string, body: string, tag: string): boolean {
+  if (getState().settings.browserNotifications !== 'true') return false
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false
+  if (document.visibilityState === 'visible' && document.hasFocus()) return false
   try {
-    const n = new Notification(title, { body, tag: 'lightmail', icon: '/favicon.svg' })
+    // One tag per notification: a shared tag silently replaces the previous one.
+    const n = new Notification(title, { body, tag, icon: '/favicon.svg' })
     n.onclick = () => {
       window.focus()
       n.close()
     }
+    return true
   } catch {
-    /* unsupported */
+    return false // unsupported (e.g. mobile browsers requiring a service worker)
   }
 }
 
@@ -45,16 +50,18 @@ export function connectEvents() {
       refreshAccounts()
     }
   })
-  source.addEventListener('newmail', (e) => {
-    const d = JSON.parse((e as MessageEvent).data) as { from: string; subject: string }
-    browserNotify(t('notif.newMail', { from: d.from }), d.subject)
-  })
   source.addEventListener('notification', (e) => {
     const n = JSON.parse((e as MessageEvent).data) as Notification
-    if (n.kind === 'new_mail') return
+    if (n.kind === 'new_mail') {
+      // Not persisted: title = sender, body = subject. The backend only sends
+      // it when the "new mail" notification kind is enabled.
+      const title = t('notif.newMail', { from: n.title })
+      if (!browserNotify(title, n.body, 'lightmail-mail-' + Date.now())) toast(title + (n.body ? ' — ' + n.body : ''), 'info')
+      return
+    }
     setState((s) => ({ notifications: [n, ...s.notifications.filter((x) => x.id !== n.id)] }))
     toast(n.title + (n.body ? ' — ' + n.body : ''), 'error')
-    browserNotify(n.title, n.body)
+    browserNotify(n.title, n.body, 'lightmail-' + n.id)
     refreshAccounts()
   })
   source.addEventListener('outbox', (e) => {

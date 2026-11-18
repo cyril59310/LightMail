@@ -341,6 +341,7 @@ const fr = {
   'set.browserNotif': 'Notifications du navigateur',
   'set.browserNotifHint': 'Affiche une notification système à l’arrivée de nouveaux messages lorsque l’onglet est ouvert.',
   'set.browserNotifDenied': 'Les notifications sont bloquées par le navigateur.',
+  'set.browserNotifInsecure': 'Les notifications du navigateur nécessitent HTTPS (ou localhost).',
   'set.notifyKind.new_mail': 'Nouveaux messages',
   'set.notifyKind.sync_error': 'Échecs de synchronisation',
   'set.notifyKind.auth_error': "Erreurs d'authentification",
