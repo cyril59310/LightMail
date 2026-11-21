@@ -36,6 +36,8 @@ type folderSync struct {
 	ctx      context.Context
 	full     bool
 	inserted int
+	// lastInserted holds the messages inserted by the last fetchStore call.
+	lastInserted []*store.Message
 }
 
 func (s *folderSync) chunk() int { return max(50, s.w.e.cfg.SyncChunkSize) }
@@ -132,6 +134,9 @@ func (s *folderSync) sync(f *store.Folder) error {
 			}
 			if ins > 0 && f.Role == store.RoleInbox {
 				s.notifyNew(f, ins)
+				if h := s.w.e.OnNewMail; h != nil {
+					h(s.ctx, s.a, s.lastInserted)
+				}
 			}
 		}
 
@@ -206,6 +211,12 @@ func (s *folderSync) fetchStore(f *store.Folder, numSet imap.NumSet) (inserted i
 	}
 	s.w.e.m.MessagesSync.Add(int64(len(ids)))
 	s.inserted += len(ids)
+	s.lastInserted = nil
+	for _, m := range msgs {
+		if m.ID != 0 { // set by UpsertMessages on insertion only
+			s.lastInserted = append(s.lastInserted, m)
+		}
+	}
 	minUID = msgs[0].UID
 	for _, m := range msgs {
 		minUID = min(minUID, m.UID)

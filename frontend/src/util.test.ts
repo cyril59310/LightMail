@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Endpoint } from './types'
-import { accountLayout, escapeHTML, hasServerPreset, isEmail, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, serverPresets } from './util'
+import { accountLayout, escapeHTML, fromZonedInput, hasServerPreset, isEmail, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, serverPresets, toZonedInput } from './util'
 
 describe('server presets', () => {
   const imap: Endpoint = { host: 'imap.x.fr', port: 993, security: 'tls' }
@@ -107,5 +107,21 @@ describe('attachment preview', () => {
     expect(previewKind('image/svg+xml', 'logo.svg')).toBe('text')
     expect(previewKind('application/zip', 'photo.png')).toBeNull()
     expect(previewKind('application/octet-stream', 'setup.exe')).toBeNull()
+  })
+})
+
+describe('zoned datetime inputs', () => {
+  it('converts in the chosen time zone', () => {
+    const t = Date.UTC(2026, 6, 14, 8, 30) / 1000 // 10:30 in Paris (summer time)
+    expect(toZonedInput(t, 'Europe/Paris')).toBe('2026-07-14T10:30')
+    expect(toZonedInput(t, 'UTC')).toBe('2026-07-14T08:30')
+    expect(fromZonedInput('2026-07-14T10:30', 'Europe/Paris')).toBe(t)
+    expect(fromZonedInput('2026-12-24T18:00', 'Europe/Paris')).toBe(Date.UTC(2026, 11, 24, 17, 0) / 1000)
+  })
+
+  it('round-trips and rejects invalid values', () => {
+    for (const v of ['2026-03-29T01:00', '2026-10-25T04:15', '2027-01-01T00:00']) expect(toZonedInput(fromZonedInput(v, 'Europe/Paris')!, 'Europe/Paris')).toBe(v)
+    expect(fromZonedInput('', 'UTC')).toBeNull()
+    expect(fromZonedInput('demain', 'UTC')).toBeNull()
   })
 })

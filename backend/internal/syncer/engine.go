@@ -43,6 +43,11 @@ type Engine struct {
 	cfg      *config.Config
 	m        *metrics.Registry
 
+	// OnNewMail, when set before Start, is called with the messages that
+	// arrived in an inbox during an incremental synchronisation (never for
+	// the initial import or the backfill of older messages).
+	OnNewMail func(ctx context.Context, a *store.Account, msgs []*store.Message)
+
 	syncSem chan struct{}
 	connSem chan struct{}
 

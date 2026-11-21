@@ -39,6 +39,9 @@ type Outgoing struct {
 	Attachments []OutAttachment
 	// RequestReadReceipt adds Disposition-Notification-To.
 	RequestReadReceipt bool
+	// AutoReplied marks an automatic reply (RFC 3834) so that other
+	// responders do not answer it.
+	AutoReplied bool
 }
 
 var ErrNoRecipients = errors.New("at least one recipient is required")
@@ -161,6 +164,10 @@ func (o *Outgoing) Build(w io.Writer) error {
 	}
 	if o.RequestReadReceipt {
 		h.SetAddressList("Disposition-Notification-To", toMailAddrs([]store.Address{o.From}))
+	}
+	if o.AutoReplied {
+		h.Set("Auto-Submitted", "auto-replied")
+		h.Set("X-Auto-Response-Suppress", "All")
 	}
 	h.Set("MIME-Version", "1.0")
 

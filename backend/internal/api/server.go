@@ -106,6 +106,8 @@ func (s *Server) Handler() http.Handler {
 	priv("POST /api/v1/accounts/{id}/reconnect", s.reconnectAccount)
 	priv("POST /api/v1/accounts/{id}/default", s.defaultAccount)
 	priv("POST /api/v1/accounts/{id}/revoke", s.revokeAccount)
+	priv("GET /api/v1/accounts/{id}/auto-reply", s.getAutoReply)
+	priv("PUT /api/v1/accounts/{id}/auto-reply", s.putAutoReply)
 
 	priv("GET /api/v1/folders", s.listFolders)
 	priv("POST /api/v1/folders", s.createFolder)

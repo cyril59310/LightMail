@@ -54,6 +54,17 @@ type Account struct {
 	UpdatedAt       int64
 }
 
+// FromName is the display name written in the From header of outgoing mail.
+func (a *Account) FromName() string {
+	if a.SenderName != "" {
+		return a.SenderName
+	}
+	if a.DisplayName != a.Email {
+		return a.DisplayName
+	}
+	return ""
+}
+
 const accountCols = `id,user_id,provider,email,display_name,sender_name,color,imap_host,imap_port,imap_security,smtp_host,smtp_port,smtp_security,auth_type,username,password_enc,oauth_access_enc,oauth_refresh_enc,oauth_expiry,oauth_scope,oauth_tenant,tls_ca_pem,signature_html,is_default,sync_enabled,sync_interval_sec,idle_enabled,smtp_saves_sent,status,last_error,last_error_at,last_sync_at,last_sync_ok_at,created_at,updated_at`
 
 type scanner interface{ Scan(...any) error }

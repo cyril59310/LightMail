@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -169,6 +170,7 @@ func TestAllPrivateRoutesRequireAuth(t *testing.T) {
 		{"GET", "/api/v1/accounts"}, {"POST", "/api/v1/accounts"}, {"POST", "/api/v1/accounts/test"}, {"GET", "/api/v1/accounts/1"},
 		{"PATCH", "/api/v1/accounts/1"}, {"DELETE", "/api/v1/accounts/1"}, {"POST", "/api/v1/accounts/1/sync"},
 		{"POST", "/api/v1/accounts/1/reconnect"}, {"POST", "/api/v1/accounts/1/revoke"}, {"POST", "/api/v1/accounts/1/default"},
+		{"GET", "/api/v1/accounts/1/auto-reply"}, {"PUT", "/api/v1/accounts/1/auto-reply"},
 		{"GET", "/api/v1/providers"}, {"GET", "/api/v1/folders"}, {"POST", "/api/v1/folders"}, {"DELETE", "/api/v1/folders/1"},
 		{"GET", "/api/v1/messages?view=unified"}, {"GET", "/api/v1/messages/1"}, {"GET", "/api/v1/messages/1/body.html"},
 		{"GET", "/api/v1/messages/1/raw"}, {"GET", "/api/v1/messages/1/attachments/1"}, {"POST", "/api/v1/messages/actions"},
@@ -909,5 +911,129 @@ func TestManageUsersOverHTTP(t *testing.T) {
 	}
 	if resp := e.client().login("dave", "dave-Secret-Pass-1"); resp.StatusCode != 401 {
 		t.Fatalf("deleted user can sign in: %d", resp.StatusCode)
+	}
+}
+
+func TestAutoReplyOverHTTP(t *testing.T) {
+	e := startE2E(t)
+	c := e.client()
+	c.login("admin", adminPassword)
+	start := time.Now()
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("old@test", "alice@test", "Avant", "Reçu avant l'absence", start.Add(-time.Hour)))
+	acct := e.addAccount(c)
+	id := int64(acct["id"].(float64))
+	e.waitInbox(c, 1)
+	path := fmt.Sprintf("/api/v1/accounts/%d/auto-reply", id)
+
+	// Default configuration: disabled, automated senders denied.
+	_, b := c.do("GET", path, nil)
+	def := decode[struct {
+		Enabled bool
+		Deny    []string
+	}](t, b)
+	if def.Enabled || !slices.Contains(def.Deny, "no_reply@*") {
+		t.Fatalf("default: %s", b)
+	}
+	cfg := map[string]any{
+		"enabled": true, "startAt": start.Add(-time.Minute).Unix(), "endAt": 0, "subject": "Absent",
+		"bodyHtml": "<p>Je suis absente jusqu'à lundi.</p>", "deny": []string{"no_reply@*", "spam.test"}, "allow": []string{},
+	}
+	for _, bad := range []map[string]any{
+		{"enabled": true, "bodyHtml": "<p> </p>"},
+		{"enabled": true, "bodyHtml": "x", "startAt": 100, "endAt": 50},
+		{"enabled": true, "bodyHtml": "x", "deny": []string{"a b@c"}},
+	} {
+		if resp, b := c.do("PUT", path, bad); resp.StatusCode != 400 {
+			t.Fatalf("invalid configuration accepted: %v -> %d %s", bad, resp.StatusCode, b)
+		}
+	}
+	if resp, b := c.do("PUT", path, cfg); resp.StatusCode != 200 || !strings.Contains(string(b), `"active":true`) {
+		t.Fatalf("save: %d %s", resp.StatusCode, b)
+	}
+	// Another user cannot read or change it.
+	if _, err := e.app.DB.CreateUser(context.Background(), "bob", mustHash(t), false); err != nil {
+		t.Fatal(err)
+	}
+	other := e.client()
+	other.login("bob", "mallory-password-1")
+	if resp, _ := other.do("GET", path, nil); resp.StatusCode != 404 {
+		t.Fatalf("other user reads the auto-reply: %d", resp.StatusCode)
+	}
+
+	at := time.Now()
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Réunion", "On se voit ?", at))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Réunion (2)", "Relance", at.Add(time.Second)))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("news@test", "alice@test", "Lettre", "Nouvelles", at.Add(2*time.Second), "List-Id: <news.test>"))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("no_reply@test", "alice@test", "Robot", "Notification", at.Add(3*time.Second)))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("carl@spam.test", "alice@test", "Promo", "Achetez", at.Add(4*time.Second)))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("alice@test", "alice@test", "Note", "Pour moi", at.Add(5*time.Second)))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("dan@test", "alice@test", "Bounce", "x", at.Add(6*time.Second), "Auto-Submitted: auto-replied"))
+	c.do("POST", fmt.Sprintf("/api/v1/accounts/%d/sync", id), nil)
+	e.waitInbox(c, 8)
+
+	replies := func() []testmail.Received {
+		var out []testmail.Received
+		for _, m := range e.smtp.Received() {
+			if strings.Contains(string(m.Data), "Auto-Submitted: auto-replied") {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(replies()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(1500 * time.Millisecond) // a second reply would have been sent by now
+	got := replies()
+	if len(got) != 1 {
+		var rcpts [][]string
+		for _, m := range got {
+			rcpts = append(rcpts, m.Rcpts)
+		}
+		t.Fatalf("want exactly one automatic reply (to bob), got %d: %v", len(got), rcpts)
+	}
+	r := got[0]
+	data := string(r.Data)
+	if len(r.Rcpts) != 1 || r.Rcpts[0] != "bob@test" || !strings.Contains(data, "Subject: Absent") || !strings.Contains(data, "In-Reply-To: <") ||
+		!strings.Contains(data, "absente jusqu") || !strings.Contains(data, "X-Auto-Response-Suppress: All") {
+		t.Fatalf("unexpected reply: %v\n%s", r.Rcpts, data)
+	}
+
+	// Saving the configuration again forgets the senders already answered;
+	// "contacts only" then excludes bob, who is not in the address book.
+	cfg["contactsOnly"] = true
+	c.do("PUT", path, cfg)
+	c.do("POST", "/api/v1/address-book", map[string]string{"email": "erin@test"})
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Réunion (3)", "Encore", at.Add(7*time.Second)))
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("erin@test", "alice@test", "Coucou", "Contact", at.Add(8*time.Second)))
+	c.do("POST", fmt.Sprintf("/api/v1/accounts/%d/sync", id), nil)
+	e.waitInbox(c, 10)
+	deadline = time.Now().Add(10 * time.Second)
+	for len(replies()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	got = replies()
+	if len(got) != 2 || got[1].Rcpts[0] != "erin@test" {
+		t.Fatalf("contacts only: want a second reply to erin only, got %d replies", len(got))
+	}
+
+	// The account list exposes the period (banner of the web client)...
+	type listed struct {
+		Items []struct {
+			AutoReply *struct{ StartAt, EndAt int64 }
+		}
+	}
+	_, b = c.do("GET", "/api/v1/accounts", nil)
+	if l := decode[listed](t, b); len(l.Items) != 1 || l.Items[0].AutoReply == nil || l.Items[0].AutoReply.StartAt != cfg["startAt"] {
+		t.Fatalf("accounts list without the automatic reply: %s", b)
+	}
+	// ...until it is disabled.
+	cfg["enabled"] = false
+	c.do("PUT", path, cfg)
+	_, b = c.do("GET", "/api/v1/accounts", nil)
+	if l := decode[listed](t, b); l.Items[0].AutoReply != nil {
+		t.Fatalf("disabled automatic reply still listed: %s", b)
 	}
 }

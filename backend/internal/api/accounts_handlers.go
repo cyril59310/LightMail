@@ -50,6 +50,8 @@ type accountDTO struct {
 	LastSyncAt      int64       `json:"lastSyncAt,omitempty"`
 	LastSyncOKAt    int64       `json:"lastSyncOkAt,omitempty"`
 	CreatedAt       int64       `json:"createdAt"`
+	// AutoReply is the period of the enabled automatic reply (list only).
+	AutoReply *store.AutoReplyPeriod `json:"autoReply,omitempty"`
 }
 
 // toDTO never exposes passwords or tokens.
@@ -89,9 +91,16 @@ func (s *Server) listAccounts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	periods, err := s.DB.EnabledAutoReplies(r.Context(), userFrom(r).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := make([]accountDTO, 0, len(list))
 	for _, a := range list {
-		out = append(out, toDTO(a))
+		d := toDTO(a)
+		d.AutoReply = periods[a.ID]
+		out = append(out, d)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }

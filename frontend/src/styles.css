@@ -2190,3 +2190,39 @@ legend {
     padding-right: 64px;
   }
 }
+
+/* ---- automatic reply ---- */
+.autoreply .status {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.pattern-list .chip.pattern {
+  cursor: default;
+  gap: 4px;
+  padding-right: 4px;
+  color: var(--text);
+}
+.pattern-list .chip.pattern code {
+  font-size: 12px;
+}
+.pattern-list input.grow {
+  min-width: 0;
+}
+.autoreply-banners {
+  padding: 0 16px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.autoreply-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.autoreply-banner .grow {
+  min-width: 0;
+}
+.autoreply-banner .link {
+  white-space: nowrap;
+}

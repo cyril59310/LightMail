@@ -45,6 +45,10 @@ type Message struct {
 
 	// Populated on insert only.
 	Attachments []Attachment `json:"-"`
+	// Automated is set from the headers at fetch time (not stored): the
+	// message comes from a mailing list, a robot or an auto-responder and
+	// must never receive an automatic reply (RFC 3834).
+	Automated bool `json:"-"`
 }
 
 type Attachment struct {

@@ -166,3 +166,24 @@ func TestXOAuth2(t *testing.T) {
 		t.Fatalf("revoked token: expected auth error, got %v", err)
 	}
 }
+
+func TestAutomatedHeaders(t *testing.T) {
+	cases := map[string]bool{
+		"Subject: hi":                              false,
+		"Auto-Submitted: no":                       false,
+		"Auto-Submitted: auto-replied":             true,
+		"Auto-Submitted: auto-generated":           true,
+		"Precedence: bulk":                         true,
+		"Precedence: list":                         true,
+		"List-Id: <news.example.com>":              true,
+		"List-Unsubscribe: <mailto:u@example.com>": true,
+		"X-Auto-Response-Suppress: OOF, AutoReply": true,
+		"Return-Path: <>":                          true,
+		"Return-Path: <bob@example.com>":           false,
+	}
+	for hdr, want := range cases {
+		if got := automated(parseHeaderBlock([]byte(hdr + "\r\n"))); got != want {
+			t.Errorf("automated(%q) = %v, want %v", hdr, got, want)
+		}
+	}
+}

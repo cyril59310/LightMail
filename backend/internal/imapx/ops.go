@@ -89,7 +89,9 @@ func IsSelectable(l *imap.ListData) bool {
 	return true
 }
 
-var headerFields = []string{"References", "In-Reply-To", "X-Priority", "Importance", "Priority"}
+var headerFields = []string{"References", "In-Reply-To", "X-Priority", "Importance", "Priority",
+	// Used to detect automated messages (never answered automatically).
+	"Auto-Submitted", "Precedence", "List-Id", "List-Unsubscribe", "List-Post", "X-Auto-Response-Suppress", "X-Autoreply", "X-Autorespond", "Return-Path"}
 
 // HeaderFetchOptions is the minimal set of items needed for the list view.
 func (c *Client) HeaderFetchOptions() *imap.FetchOptions {
@@ -452,6 +454,7 @@ func ToMessage(buf *imapclient.FetchMessageBuffer) (*store.Message, mime.Analysi
 			}
 		}
 		m.Priority = priority(hdr)
+		m.Automated = automated(hdr)
 	}
 	a := mime.Analyze(buf.BodyStructure)
 	m.Structure = a.Structure.JSON()
@@ -464,6 +467,31 @@ func parseHeaderBlock(b []byte) textproto.MIMEHeader {
 	r := textproto.NewReader(bufio.NewReader(io.MultiReader(bytes.NewReader(b), strings.NewReader("\r\n\r\n"))))
 	h, _ := r.ReadMIMEHeader()
 	return h
+}
+
+// automated reports whether the headers mark a message that must not be
+// answered automatically (RFC 3834): auto-generated or auto-replied
+// messages, mailing lists, bulk mail and delivery reports (null return path).
+func automated(h textproto.MIMEHeader) bool {
+	if as := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); as != "" && as != "no" {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(h.Get("Precedence"))) {
+	case "bulk", "list", "junk", "auto_reply":
+		return true
+	}
+	for _, k := range []string{"List-Id", "List-Unsubscribe", "List-Post", "X-Autoreply", "X-Autorespond"} {
+		if h.Get(k) != "" {
+			return true
+		}
+	}
+	if sup := strings.ToLower(h.Get("X-Auto-Response-Suppress")); strings.Contains(sup, "all") || strings.Contains(sup, "oof") || strings.Contains(sup, "autoreply") {
+		return true
+	}
+	if rp := h.Values("Return-Path"); len(rp) > 0 && strings.TrimSpace(rp[0]) == "<>" {
+		return true
+	}
+	return false
 }
 
 func priority(h textproto.MIMEHeader) int {

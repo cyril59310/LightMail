@@ -4,6 +4,7 @@ import { navigate, useRoute } from '../router'
 import { openCompose, useStore } from '../store'
 import type { Message } from '../types'
 import { accountLabel, folderLabel } from '../util'
+import { AutoReplyBanner } from './AutoReply'
 import { Icon } from './Icons'
 import { runActionIds } from '../actions'
 import { MessageList, type ListHandle, type ListSpec } from './MessageList'
@@ -131,6 +132,7 @@ export function MailView() {
             <span className="muted block">{t('search.serverHint')}</span>
           </div>
         )}
+        <AutoReplyBanner />
         {currentFolder && !currentFolder.backfillDone && spec.kind === 'folder' && <div className="muted small pad-x">{t('list.backfill')} ({currentFolder.local}/{currentFolder.total})</div>}
         <MessageList spec={spec} selectedId={selected} onSelect={(m: Message | null) => setSelected(m?.id ?? null)} handleRef={listRef} title={title} showRecipients={showRecipients} />
       </div>

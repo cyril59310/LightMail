@@ -15,6 +15,7 @@ import (
 	"lightmail/internal/accounts"
 	"lightmail/internal/api"
 	"lightmail/internal/auth"
+	"lightmail/internal/autoreply"
 	"lightmail/internal/blobs"
 	"lightmail/internal/config"
 	"lightmail/internal/crypto"
@@ -84,6 +85,8 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 		notifier.Notify(ctx, a.UserID, a.ID, events.KindReauth, "Reconnexion nécessaire : "+a.Email, "L'autorisation OAuth2 a expiré ou a été révoquée.")
 	}
 	ob := outbox.New(cfg, db, as, eng, bs, hub, notifier, m, log)
+	ar := &autoreply.Service{DB: db, Outbox: ob, Log: log}
+	eng.OnNewMail = ar.HandleNew
 	am := auth.NewManager(db, cfg.SessionIdleTTL, cfg.SessionAbsoluteTTL)
 	am.Keyring = kr
 	srv := &api.Server{Cfg: cfg, DB: db, KR: kr, Auth: am, Accounts: as, OAuth: om, Engine: eng, Outbox: ob, Blobs: bs, Hub: hub, Metrics: m, Log: log, Static: web.Handler(cfg.AppName)}

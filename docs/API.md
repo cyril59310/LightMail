@@ -34,11 +34,12 @@ curl -s -b ck.txt -X POST -H 'Content-Type: application/json' -H "Origin: https:
 | Session | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `POST /auth/logout-all`, `POST /auth/password`, `GET /auth/sessions` |
 | Double authentification | `GET /auth/2fa`, `POST /auth/2fa/setup`, `POST /auth/2fa/enable`, `POST /auth/2fa/disable`, `POST /auth/2fa/recovery` ; `/auth/login` accepte un champ `code` et répond `401 totp_required` quand il manque |
 | Fournisseurs | `GET /providers`, `GET /providers/detect?email=` |
-| Comptes | `GET/POST /accounts`, `POST /accounts/test`, `GET/PATCH/DELETE /accounts/{id}`, `POST /accounts/{id}/sync`, `/reconnect`, `/default`, `/revoke` |
+| Comptes | `GET/POST /accounts` (la liste inclut `autoReply: {startAt, endAt}` si une réponse automatique est activée et non terminée), `POST /accounts/test`, `GET/PATCH/DELETE /accounts/{id}`, `POST /accounts/{id}/sync`, `/reconnect`, `/default`, `/revoke` |
 | OAuth2 | `POST /oauth/{provider}/start`, `GET /oauth/{provider}/callback` |
 | Dossiers | `GET/POST /folders`, `PATCH/DELETE /folders/{id}`, `GET /counters` |
 | Messages | `GET /messages`, `GET /search`, `GET /messages/{id}`, `/body.html`, `/raw`, `/headers`, `/attachments/{att}`, `POST /messages/actions`, `POST /messages/{id}/edit-draft` |
 | Rédaction | `POST /uploads`, `DELETE /uploads/{id}`, `GET/POST /drafts`, `GET/PUT/DELETE /drafts/{id}`, `POST /messages/send`, `GET /contacts` (autocomplétion : contacts enregistrés d'abord, marqués `saved`) |
+| Réponse automatique (par compte) | `GET/PUT /accounts/{id}/auto-reply` (`{"enabled", "startAt", "endAt", "subject", "bodyHtml", "contactsOnly", "allow", "deny"}` ; motifs `*`/`?`, sans `@` = domaine ; `400 invalid_period`, `empty_body`, `invalid_pattern`) |
 | Carnet d'adresses (propre à chaque utilisateur) | `GET/POST /address-book` (`{"name", "email", "notes"}`, `409 contact_exists`), `PUT/DELETE /address-book/{id}` (`404` pour le contact d'un autre utilisateur) |
 | File d'envoi | `GET /outbox`, `POST /outbox/{id}/cancel`, `POST /outbox/{id}/retry`, `DELETE /outbox/{id}` |
 | Divers | `GET /notifications`, `POST /notifications/read`, `DELETE /notifications[/{id}]`, `GET /events`, `GET/PUT /settings`, `GET /branding/logo`, `GET /metrics` (jeton), `GET /health` |

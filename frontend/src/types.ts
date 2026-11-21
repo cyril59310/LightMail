@@ -47,6 +47,8 @@ export interface Account {
   lastErrorAt?: number
   lastSyncAt?: number
   lastSyncOkAt?: number
+  /** Period of the enabled automatic reply, when it has not ended (accounts list only). */
+  autoReply?: { startAt: number; endAt: number }
 }
 
 export interface AccountGroup {
@@ -228,4 +230,24 @@ export interface Page<T> {
   nextCursor?: string
   warning?: string
   server?: boolean
+}
+
+/** Automatic reply (vacation responder) of one account. */
+export interface AutoReply {
+  accountId: number
+  enabled: boolean
+  /** Unix seconds; 0 = immediately. */
+  startAt: number
+  /** Unix seconds; 0 = no end. */
+  endAt: number
+  subject: string
+  bodyHtml: string
+  contactsOnly: boolean
+  /** Sender patterns always answered. */
+  allow: string[]
+  /** Sender patterns never answered (takes precedence). */
+  deny: string[]
+  updatedAt: number
+  /** True when replies are being sent right now. */
+  active: boolean
 }

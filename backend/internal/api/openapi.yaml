@@ -340,6 +340,35 @@ paths:
   /accounts/{id}/revoke:
     parameters: [{ $ref: "#/components/parameters/id" }]
     post: { summary: Revoke OAuth2 authorisation and delete tokens, responses: { "200": { description: OK } } }
+  /accounts/{id}/auto-reply:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      summary: Automatic reply (vacation responder) of the account; a disabled default when never configured
+      responses: { "200": { description: "AutoReply plus active (replies are being sent now)" }, "404": { description: Not an account of this user } }
+    put:
+      summary: >-
+        Replace the automatic reply. Senders already answered are forgotten. A sender receives at most one reply every 4 days.
+        Deny patterns win, then allow patterns; otherwise contactsOnly requires the sender in the address book, and a non-empty
+        allow list restricts the replies to its senders. Mailing lists, automated messages, bounces and the user's own
+        addresses are never answered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                startAt: { type: integer, description: "unix seconds, 0 = immediately" }
+                endAt: { type: integer, description: "unix seconds, 0 = no end" }
+                subject: { type: string, maxLength: 300, description: "empty = Re: + subject of the received message" }
+                bodyHtml: { type: string }
+                contactsOnly: { type: boolean }
+                allow: { type: array, maxItems: 200, items: { type: string }, description: "sender patterns, * and ? wildcards; without @ = domain" }
+                deny: { type: array, maxItems: 200, items: { type: string } }
+      responses:
+        "200": { description: Saved (patterns normalised) }
+        "400": { description: "invalid_period, empty_body (when enabled) or invalid_pattern" }
   /oauth/{provider}/start:
     parameters: [{ name: provider, in: path, required: true, schema: { type: string, enum: [google, microsoft] } }]
     post:

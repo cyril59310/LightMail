@@ -23,6 +23,29 @@ export function shortDate(unix: number): string {
   return d.toLocaleDateString(locale(), { ...opts, day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+/** Unix time → value of an <input type="datetime-local"> in the user's time zone. */
+export function toZonedInput(unix: number, timeZone: string | undefined = tz()): string {
+  const p: Record<string, string> = {}
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  for (const x of fmt.formatToParts(new Date(unix * 1000))) p[x.type] = x.value
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`
+}
+
+/** Value of an <input type="datetime-local"> in the user's time zone → unix time (null if invalid). */
+export function fromZonedInput(value: string, timeZone: string | undefined = tz()): number | null {
+  const wall = (v: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v)
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 1000 : null
+  }
+  const target = wall(value)
+  if (target === null) return null
+  // Start from the wall time read as UTC, then correct by the zone offset
+  // (twice, in case the first guess falls on the other side of a DST change).
+  let guess = target
+  for (let i = 0; i < 2; i++) guess -= (wall(toZonedInput(guess, timeZone)) ?? target) - target
+  return guess
+}
+
 export function fullDate(unix: number): string {
   return new Date(unix * 1000).toLocaleString(locale(), { timeZone: tz(), dateStyle: 'full', timeStyle: 'short' })
 }

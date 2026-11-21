@@ -270,15 +270,7 @@ func (s *Server) BuildDraft(ctx context.Context, d *store.Draft) (*lmime.Outgoin
 	return out, a, nil
 }
 
-func senderName(a *store.Account) string {
-	if a.SenderName != "" {
-		return a.SenderName
-	}
-	if a.DisplayName != a.Email {
-		return a.DisplayName
-	}
-	return ""
-}
+func senderName(a *store.Account) string { return a.FromName() }
 
 // ---- sending -----------------------------------------------------------
 
