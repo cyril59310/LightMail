@@ -499,6 +499,17 @@ func (db *DB) TransitionOutbox(ctx context.Context, userID, id int64, from []str
 	return nil
 }
 
+// CancelScheduledForDraft cancels the sends of a draft that have not started
+// yet (a scheduled send whose draft is sent again), except item keep.
+func (db *DB) CancelScheduledForDraft(ctx context.Context, userID, draftID, keep int64) (int64, error) {
+	res, err := db.W.ExecContext(ctx, `UPDATE outbox SET status=?, updated_at=? WHERE user_id=? AND draft_id=? AND id<>? AND status IN (?,?)`,
+		OutboxCanceled, now(), userID, draftID, keep, OutboxScheduled, OutboxRetry)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // RecoverInterruptedSends handles items left in "sending" by a crash: we
 // cannot know whether the server accepted them, so they become ambiguous.
 func (db *DB) RecoverInterruptedSends(ctx context.Context) (int64, error) {

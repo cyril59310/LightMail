@@ -3,7 +3,7 @@ import { ApiError, api } from '../api'
 import { t } from '../i18n'
 import { getState, loadOutbox, openCompose, setState, toast, useStore, type ComposeRequest } from '../store'
 import type { Account, Address, Draft, MessageDetail, OutboxItem, Upload } from '../types'
-import { accountLayout, cleanFragment, displayName, escapeHTML, formatAddress, formatSize, fullDate, htmlToText, mentionsAttachment, orderedAccounts, textToHTML } from '../util'
+import { accountLayout, cleanFragment, dateTimeShort, displayName, escapeHTML, formatAddress, formatSize, fromZonedInput, fullDate, htmlToText, mentionsAttachment, orderedAccounts, schedulePresets, textToHTML, toZonedInput } from '../util'
 import { confirmDialog } from './Dialogs'
 import { AddressField, RichEditor } from './Editor'
 import { Icon } from './Icons'
@@ -255,7 +255,8 @@ export function Composer({ req, onClose }: { req: ComposeRequest; onClose: () =>
   }
 
   // ---- send ------------------------------------------------------------
-  const send = async () => {
+  /** Sends now (with the undo delay), or at `sendAt` (unix seconds). */
+  const send = async (sendAt?: number) => {
     if (!account) return
     const rcpts = st.to.length + st.cc.length + st.bcc.length
     if (!rcpts) {
@@ -272,11 +273,19 @@ export function Composer({ req, onClose }: { req: ComposeRequest; onClose: () =>
     await saveDraft(st)
     try {
       const undo = Number(settings.undoSendSeconds ?? limits?.undoSendSeconds ?? 5)
-      const item = await api.post<OutboxItem>('/messages/send', { ...payload(st), draftId: draftRef.current ?? 0, requestReceipt: st.receipt, undoSeconds: undo })
+      const item = await api.post<OutboxItem>('/messages/send', { ...payload(st), draftId: draftRef.current ?? 0, requestReceipt: st.receipt, ...(sendAt ? { sendAt } : { undoSeconds: undo }) })
       setSaveState('saved')
       onClose()
       void loadOutbox().catch(() => {})
       const id = draftRef.current
+      if (sendAt) {
+        toast(t('compose.scheduledFor', { date: dateTimeShort(sendAt) }), 'success', {
+          id: 1_000_000 + item.id,
+          ttl: 8000,
+          action: { label: t('act.cancel'), run: () => void undoSend(item.id, id) },
+        })
+        return
+      }
       toast(t('compose.queued'), 'info', {
         id: 1_000_000 + item.id,
         ttl: Math.max(undo * 1000, 3000),
@@ -429,9 +438,12 @@ export function Composer({ req, onClose }: { req: ComposeRequest; onClose: () =>
           )}
           {error && <p className="notice error small" role="alert">{error}</p>}
           <div className="composer-foot">
-            <button className="btn primary" onClick={() => void send()} disabled={sending || uploading.length > 0 || !account} title="Ctrl+Entrée">
-              <Icon name="send" size={15} /> {sending ? t('compose.sending') : t('compose.send')}
-            </button>
+            <div className="send-split">
+              <button className="btn primary" onClick={() => void send()} disabled={sending || uploading.length > 0 || !account} title="Ctrl+Entrée">
+                <Icon name="send" size={15} /> {sending ? t('compose.sending') : t('compose.send')}
+              </button>
+              <SendLater disabled={sending || uploading.length > 0 || !account} onPick={(at) => void send(at)} />
+            </div>
             <button className="icon-btn" onClick={() => fileInput.current?.click()} title={t('compose.attach')} aria-label={t('compose.attach')}>
               <Icon name="paperclip" />
             </button>
@@ -474,4 +486,101 @@ export function ComposerHost() {
   const req = useStore((s) => s.compose)
   if (!req || getState().accounts.length === 0) return null
   return <Composer key={req.key} req={req} onClose={() => setState({ compose: null })} />
+}
+
+/** "Send later" menu next to the Send button: usual times, or a date and a time chosen in a second step. */
+function SendLater({ disabled, onPick }: { disabled: boolean; onPick: (sendAt: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const [view, setView] = useState<'presets' | 'custom'>('presets')
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [open])
+
+  const toggle = () => {
+    if (!open) setView('presets')
+    setOpen(!open)
+  }
+  const pick = (at: number) => {
+    setOpen(false)
+    onPick(at)
+  }
+  const showCustom = () => {
+    // Suggest the next full hour after the current one.
+    const [d, tm] = toZonedInput(Math.ceil(Date.now() / 3_600_000) * 3600 + 3600).split('T')
+    setDate(d)
+    setTime(tm)
+    setView('custom')
+  }
+
+  const at = date && time ? fromZonedInput(`${date}T${time}`) : null
+  const now = Date.now() / 1000
+  const problem = at === null ? '' : at <= now + 30 ? t('compose.laterPast') : at > now + 365 * 86400 ? t('compose.laterTooFar') : ''
+  const today = toZonedInput(now).slice(0, 10)
+
+  return (
+    <div className="menu-wrap" ref={ref}>
+      <button className="btn primary send-later-btn" onClick={toggle} disabled={disabled} aria-haspopup="menu" aria-expanded={open} title={t('compose.later')} aria-label={t('compose.later')}>
+        <Icon name="chevron" size={14} />
+      </button>
+      {open && view === 'presets' && (
+        <div className="menu up send-later-menu" role="menu">
+          <div className="menu-label">{t('compose.later')}</div>
+          {schedulePresets().map((p) => (
+            <button key={p.key} role="menuitem" onClick={() => pick(p.at)}>
+              <span>{t(('compose.later.' + p.key) as never)}</span>
+              <span className="muted small">{dateTimeShort(p.at)}</span>
+            </button>
+          ))}
+          <div className="menu-sep" />
+          <button role="menuitem" onClick={showCustom}>
+            <span>{t('compose.laterCustom')}</span>
+            <Icon name="chevron" size={14} className="send-later-next" />
+          </button>
+        </div>
+      )}
+      {open && view === 'custom' && (
+        <div className="menu up send-later-menu send-later-panel" role="dialog" aria-label={t('compose.laterCustom')}>
+          <div className="send-later-title">{t('compose.laterCustom')}</div>
+          <div className="send-later-fields">
+            <label>
+              {t('compose.laterDate')}
+              <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} autoFocus />
+            </label>
+            <label>
+              {t('compose.laterTime')}
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && at !== null && !problem && pick(at)} />
+            </label>
+          </div>
+          {problem ? <p className="field-error">{problem}</p> : at !== null && <p className="send-later-summary">{t('compose.laterSummary', { date: fullDate(at) })}</p>}
+          <div className="send-later-actions">
+            <button className="btn small" onClick={() => setView('presets')}>
+              {t('act.back')}
+            </button>
+            <button className="btn small primary" onClick={() => at !== null && pick(at)} disabled={at === null || !!problem}>
+              <Icon name="send" size={13} /> {t('compose.schedule')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }

@@ -38,7 +38,7 @@ curl -s -b ck.txt -X POST -H 'Content-Type: application/json' -H "Origin: https:
 | OAuth2 | `POST /oauth/{provider}/start`, `GET /oauth/{provider}/callback` |
 | Dossiers | `GET/POST /folders`, `PATCH/DELETE /folders/{id}`, `GET /counters` |
 | Messages | `GET /messages`, `GET /search`, `GET /messages/{id}`, `/body.html`, `/raw`, `/headers`, `/attachments/{att}`, `POST /messages/actions`, `POST /messages/{id}/edit-draft` |
-| Rédaction | `POST /uploads`, `DELETE /uploads/{id}`, `GET/POST /drafts`, `GET/PUT/DELETE /drafts/{id}`, `POST /messages/send`, `GET /contacts` (autocomplétion : contacts enregistrés d'abord, marqués `saved`) |
+| Rédaction | `POST /uploads`, `DELETE /uploads/{id}`, `GET/POST /drafts`, `GET/PUT/DELETE /drafts/{id}`, `POST /messages/send` (`sendAt` : envoi programmé, `400 invalid_send_at`), `GET /contacts` (autocomplétion : contacts enregistrés d'abord, marqués `saved`) |
 | Réponse automatique (par compte) | `GET/PUT /accounts/{id}/auto-reply` (`{"enabled", "startAt", "endAt", "subject", "bodyHtml", "contactsOnly", "allow", "deny"}` ; motifs `*`/`?`, sans `@` = domaine ; `400 invalid_period`, `empty_body`, `invalid_pattern`) |
 | Carnet d'adresses (propre à chaque utilisateur) | `GET/POST /address-book` (`{"name", "email", "notes"}`, `409 contact_exists`), `PUT/DELETE /address-book/{id}` (`404` pour le contact d'un autre utilisateur) |
 | File d'envoi | `GET /outbox`, `POST /outbox/{id}/cancel`, `POST /outbox/{id}/retry`, `DELETE /outbox/{id}` |

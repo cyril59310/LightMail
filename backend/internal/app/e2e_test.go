@@ -1037,3 +1037,76 @@ func TestAutoReplyOverHTTP(t *testing.T) {
 		t.Fatalf("disabled automatic reply still listed: %s", b)
 	}
 }
+
+func TestScheduledSendOverHTTP(t *testing.T) {
+	e := startE2E(t)
+	c := e.client()
+	c.login("admin", adminPassword)
+	acct := e.addAccount(c)
+	msg := func(extra map[string]any) map[string]any {
+		m := map[string]any{"accountId": acct["id"], "to": []map[string]string{{"addr": "bob@test"}}, "subject": "Plus tard", "bodyText": "Bonjour"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	for _, at := range []int64{time.Now().Add(-time.Hour).Unix(), time.Now().Add(400 * 24 * time.Hour).Unix()} {
+		if resp, b := c.do("POST", "/api/v1/messages/send", msg(map[string]any{"sendAt": at})); resp.StatusCode != 400 || !strings.Contains(string(b), "invalid_send_at") {
+			t.Fatalf("sendAt %d accepted: %d %s", at, resp.StatusCode, b)
+		}
+	}
+
+	// A draft scheduled tomorrow, then sent again (edited) in 2 seconds:
+	// only the second send happens.
+	resp, b := c.do("POST", "/api/v1/drafts", msg(map[string]any{"bodyText": "Version 1"}))
+	if resp.StatusCode != 201 {
+		t.Fatalf("draft: %d %s", resp.StatusCode, b)
+	}
+	draft := decode[struct{ ID int64 }](t, b).ID
+	tomorrow := time.Now().Add(24 * time.Hour).Unix()
+	resp, b = c.do("POST", "/api/v1/messages/send", msg(map[string]any{"draftId": draft, "bodyText": "Version 1", "sendAt": tomorrow}))
+	first := decode[struct {
+		ID            int64
+		Status        string
+		NextAttemptAt int64
+	}](t, b)
+	if resp.StatusCode != 202 || first.Status != "scheduled" || first.NextAttemptAt != tomorrow {
+		t.Fatalf("schedule: %d %s", resp.StatusCode, b)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if n := len(e.smtp.Received()); n != 0 {
+		t.Fatalf("scheduled message sent too early (%d)", n)
+	}
+	soon := time.Now().Add(2 * time.Second)
+	if resp, b := c.do("POST", "/api/v1/messages/send", msg(map[string]any{"draftId": draft, "bodyText": "Version 2", "sendAt": soon.Unix()})); resp.StatusCode != 202 {
+		t.Fatalf("reschedule: %d %s", resp.StatusCode, b)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(e.smtp.Received()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	rec := e.smtp.Received()
+	if len(rec) != 1 || !strings.Contains(string(rec[0].Data), "Version 2") {
+		t.Fatalf("want only the second version, got %d messages", len(rec))
+	}
+	if time.Now().Before(soon) {
+		t.Fatal("sent before the scheduled time")
+	}
+	if !strings.Contains(string(rec[0].Data), "Date: "+soon.Format("Mon, 02 Jan 2006 15:04:05")) {
+		t.Fatalf("Date header is not the scheduled time:\n%s", rec[0].Data)
+	}
+	_, b = c.do("GET", "/api/v1/outbox", nil)
+	var canceled bool
+	for _, it := range decode[struct {
+		Items []struct {
+			ID     int64
+			Status string
+		}
+	}](t, b).Items {
+		canceled = canceled || (it.ID == first.ID && it.Status == "canceled")
+	}
+	if !canceled {
+		t.Fatalf("first schedule not canceled: %s", b)
+	}
+}

@@ -214,6 +214,7 @@ components:
             draftId: { type: integer }
             requestReceipt: { type: boolean }
             undoSeconds: { type: integer, minimum: 0, maximum: 30 }
+            sendAt: { type: integer, description: "schedule the send (unix seconds, future, within a year; 400 invalid_send_at). Sending the same draft again cancels its previous scheduled send." }
     OutboxItem:
       type: object
       properties:
