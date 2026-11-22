@@ -1,8 +1,8 @@
 import { ApiError, api } from '../api'
 import { t } from '../i18n'
-import { deleteNotification, loadNotifications, loadOutbox, toast, useStore } from '../store'
+import { deleteNotification, loadNotifications, loadOutbox, openCompose, toast, useStore } from '../store'
 import type { OutboxItem } from '../types'
-import { relativeTime, shortDate } from '../util'
+import { dateTimeShort, relativeTime, shortDate } from '../util'
 import { Icon } from './Icons'
 
 export function OutboxView() {
@@ -20,6 +20,9 @@ export function OutboxView() {
     switch (o.status) {
       case 'retry':
         return t('outbox.retry', { time: shortDate(o.nextAttemptAt) })
+      case 'scheduled':
+        // Beyond the undo delay: a message scheduled for later.
+        return o.nextAttemptAt > Date.now() / 1000 + 60 ? t('outbox.scheduledFor', { time: dateTimeShort(o.nextAttemptAt) }) : t('outbox.scheduled')
       default:
         return t(('outbox.' + o.status) as never)
     }
@@ -44,6 +47,11 @@ export function OutboxView() {
               {(o.status === 'scheduled' || o.status === 'retry') && (
                 <button className="btn small" onClick={() => run(() => api.post(`/outbox/${o.id}/cancel`))}>
                   {t('act.cancel')}
+                </button>
+              )}
+              {o.status === 'scheduled' && o.draftId && (
+                <button className="btn small" onClick={() => run(async () => { await api.post(`/outbox/${o.id}/cancel`); openCompose({ mode: 'new', draftId: o.draftId }) })}>
+                  <Icon name="edit" size={14} /> {t('outbox.edit')}
                 </button>
               )}
               {(o.status === 'failed' || o.status === 'ambiguous') && (

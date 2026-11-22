@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Endpoint } from './types'
-import { accountLayout, escapeHTML, fromZonedInput, hasServerPreset, isEmail, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, serverPresets, toZonedInput } from './util'
+import { accountLayout, escapeHTML, fromZonedInput, hasServerPreset, isEmail, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, schedulePresets, serverPresets, toZonedInput } from './util'
 
 describe('server presets', () => {
   const imap: Endpoint = { host: 'imap.x.fr', port: 993, security: 'tls' }
@@ -123,5 +123,22 @@ describe('zoned datetime inputs', () => {
     for (const v of ['2026-03-29T01:00', '2026-10-25T04:15', '2027-01-01T00:00']) expect(toZonedInput(fromZonedInput(v, 'Europe/Paris')!, 'Europe/Paris')).toBe(v)
     expect(fromZonedInput('', 'UTC')).toBeNull()
     expect(fromZonedInput('demain', 'UTC')).toBeNull()
+  })
+})
+
+describe('send later presets', () => {
+  const at = (s: string) => fromZonedInput(s, 'Europe/Paris')!
+  const presets = (now: string) => Object.fromEntries(schedulePresets(at(now), 'Europe/Paris').map((p) => [p.key, toZonedInput(p.at, 'Europe/Paris')]))
+
+  it('offers tomorrow and next Monday', () => {
+    // Saturday 21 November 2026
+    expect(presets('2026-11-21T22:30')).toEqual({ tomorrowMorning: '2026-11-22T08:00', tomorrowAfternoon: '2026-11-22T13:00', monday: '2026-11-23T08:00' })
+    // Monday: next Monday is a week later
+    expect(presets('2026-11-23T09:00').monday).toBe('2026-11-30T08:00')
+  })
+
+  it('skips Monday when it is tomorrow, and crosses month ends', () => {
+    expect(presets('2026-11-29T10:00')).toEqual({ tomorrowMorning: '2026-11-30T08:00', tomorrowAfternoon: '2026-11-30T13:00' })
+    expect(presets('2026-12-31T10:00').tomorrowMorning).toBe('2027-01-01T08:00')
   })
 })
