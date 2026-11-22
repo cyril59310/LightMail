@@ -332,3 +332,21 @@ func TestRotateKeys(t *testing.T) {
 		t.Fatalf("refresh token after rotation: %q %v", r, err)
 	}
 }
+
+func TestAccountFromName(t *testing.T) {
+	cases := []struct {
+		sender, display, want string
+	}{
+		{"Cyril", "Perso", "Cyril"},
+		{"", "Perso", "Perso"},
+		{"me@x.fr", "me@x.fr", ""},
+		{"me@x.fr", "Cyril", "Cyril"},
+		{"  ", "", ""},
+	}
+	for _, c := range cases {
+		a := &Account{Email: "me@x.fr", SenderName: c.sender, DisplayName: c.display}
+		if got := a.FromName(); got != c.want {
+			t.Errorf("FromName(%q, %q) = %q, want %q", c.sender, c.display, got, c.want)
+		}
+	}
+}
