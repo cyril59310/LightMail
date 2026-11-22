@@ -28,6 +28,9 @@ type Service struct {
 	OAuth   *oauth.Manager
 	Policy  netx.Policy
 	Metrics *metrics.Registry
+	// HeloName is the public host name of the instance, announced in SMTP
+	// EHLO (the sender's domain is used when it is not a public name).
+	HeloName string
 }
 
 func passwordCtx(id int64) string { return "account:" + strconv.FormatInt(id, 10) + ":password" }
@@ -97,7 +100,7 @@ func (s *Service) DialSMTP(ctx context.Context, a *store.Account) (*smtpx.Client
 		if err != nil {
 			return nil, err
 		}
-		c, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.Policy, Endpoint: SMTPEndpoint(a), Creds: cr})
+		c, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.Policy, Endpoint: SMTPEndpoint(a), Creds: cr, LocalName: s.heloName(a)})
 		if err == nil {
 			return c, nil
 		}
@@ -135,7 +138,7 @@ func (s *Service) Test(ctx context.Context, a *store.Account, cr mailauth.Creden
 		r.IMAPOK = true
 		c.Logout()
 	}
-	sc, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.Policy, Endpoint: SMTPEndpoint(a), Creds: cr})
+	sc, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.Policy, Endpoint: SMTPEndpoint(a), Creds: cr, LocalName: s.heloName(a)})
 	if err != nil {
 		r.SMTPError = Explain(err)
 	} else {
@@ -210,4 +213,11 @@ func Validate(a *store.Account) error {
 		return errors.New("CA certificate is too long")
 	}
 	return nil
+}
+
+// heloName is the EHLO name for an account: the public host name of the
+// instance, otherwise the domain of the account address.
+func (s *Service) heloName(a *store.Account) string {
+	_, domain, _ := strings.Cut(a.Email, "@")
+	return smtpx.HeloName(s.HeloName, domain)
 }

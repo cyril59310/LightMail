@@ -55,12 +55,13 @@ type Account struct {
 }
 
 // FromName is the display name written in the From header of outgoing mail.
+// A name containing an address (often the address itself) is left out:
+// anti-spam filters treat `"a@b" <a@b>` as a spoofing attempt.
 func (a *Account) FromName() string {
-	if a.SenderName != "" {
-		return a.SenderName
-	}
-	if a.DisplayName != a.Email {
-		return a.DisplayName
+	for _, n := range []string{a.SenderName, a.DisplayName} {
+		if n = strings.TrimSpace(n); n != "" && !strings.Contains(n, "@") {
+			return n
+		}
 	}
 	return ""
 }

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"time"
 
@@ -52,9 +53,40 @@ type Options struct {
 	Policy   netx.Policy
 	Endpoint mailauth.Endpoint
 	Creds    mailauth.Credentials
-	// LocalName is sent in EHLO; defaults to "localhost" to avoid leaking
-	// the container hostname.
+	// LocalName is sent in EHLO (see HeloName); defaults to "localhost" to
+	// avoid leaking the container hostname.
 	LocalName string
+}
+
+// HeloName returns the first candidate that is a public host name, or ""
+// when there is none. The EHLO name is copied by the submission server into
+// the Received header, and anti-spam filters (Microsoft in particular)
+// penalise "localhost", IP addresses and single-label names.
+func HeloName(candidates ...string) string {
+	for _, h := range candidates {
+		h = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(h), "."))
+		if len(h) > 253 || !strings.Contains(h, ".") || net.ParseIP(h) != nil || h == "localhost" ||
+			strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") || strings.HasSuffix(h, ".lan") {
+			continue
+		}
+		ok := true
+		for _, label := range strings.Split(h, ".") {
+			if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+				ok = false
+				break
+			}
+			for _, c := range label {
+				if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+					ok = false
+					break
+				}
+			}
+		}
+		if ok {
+			return h
+		}
+	}
+	return ""
 }
 
 type Client struct {
