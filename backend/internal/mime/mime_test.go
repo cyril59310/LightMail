@@ -255,3 +255,14 @@ func TestStripStyles(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 }
+
+func TestHTMLDocument(t *testing.T) {
+	got := HTMLDocument("<p>Bonjour</p>")
+	if !strings.Contains(got, "<html>") || !strings.Contains(got, "<body><p>Bonjour</p></body>") || !strings.Contains(got, "charset=utf-8") {
+		t.Fatalf("fragment not wrapped: %s", got)
+	}
+	full := "<!doctype html><HTML><body>x</body></HTML>"
+	if HTMLDocument(full) != full {
+		t.Fatal("complete document changed")
+	}
+}

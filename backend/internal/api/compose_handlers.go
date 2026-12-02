@@ -279,11 +279,21 @@ type sendInput struct {
 	DraftID        int64 `json:"draftId"`
 	RequestReceipt bool  `json:"requestReceipt"`
 	UndoSeconds    *int  `json:"undoSeconds"`
+	// SendAt schedules the message (unix seconds); 0 = now (+ undo delay).
+	SendAt int64 `json:"sendAt"`
 }
+
+// maxScheduleAhead bounds how far in the future a message can be scheduled.
+const maxScheduleAhead = 366 * 24 * time.Hour
 
 func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	var in sendInput
 	if !readJSON(w, r, &in, s.Cfg.MaxUploadBytes) {
+		return
+	}
+	// A minute of tolerance for the clock of the browser.
+	if in.SendAt != 0 && (in.SendAt < time.Now().Add(-time.Minute).Unix() || in.SendAt > time.Now().Add(maxScheduleAhead).Unix()) {
+		writeError(w, http.StatusBadRequest, "invalid_send_at", "the scheduled time must be in the future and within a year")
 		return
 	}
 	if in.AccountID == 0 {
@@ -362,7 +372,13 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta := outbox.Meta{Mode: mode, RelatedMsg: in.RelatedMsg, DraftID: in.DraftID}
-	if in.UndoSeconds != nil {
+	switch {
+	case in.SendAt != 0:
+		meta.SendAt = time.Unix(in.SendAt, 0)
+		if meta.SendAt.After(time.Now()) {
+			out.Date = meta.SendAt // the Date header is the time of sending
+		}
+	case in.UndoSeconds != nil:
 		meta.SendAt = time.Now().Add(time.Duration(clamp(*in.UndoSeconds, 0, 30)) * time.Second)
 	}
 	item, err := s.Outbox.Enqueue(r.Context(), u.ID, a, out, meta)
@@ -377,6 +393,13 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		s.fail(w, r, err)
 		return
+	}
+	// The draft of a scheduled message stays editable: sending it again
+	// replaces the previous send instead of sending the message twice.
+	if in.DraftID != 0 {
+		if n, err := s.DB.CancelScheduledForDraft(r.Context(), u.ID, in.DraftID, item.ID); err == nil && n > 0 {
+			s.Log.Info("previous scheduled send replaced", "draft_id", in.DraftID, "count", n)
+		}
 	}
 	writeJSON(w, http.StatusAccepted, item)
 }

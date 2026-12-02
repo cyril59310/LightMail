@@ -46,6 +46,26 @@ export function fromZonedInput(value: string, timeZone: string | undefined = tz(
   return guess
 }
 
+export type SchedulePreset = 'tomorrowMorning' | 'tomorrowAfternoon' | 'monday'
+
+/** Usual "send later" times in the user's time zone: tomorrow 8:00 and 13:00, next Monday 8:00 (unless that is tomorrow). */
+export function schedulePresets(now = Date.now() / 1000, timeZone: string | undefined = tz()): { key: SchedulePreset; at: number }[] {
+  const [y, m, d] = toZonedInput(now, timeZone).slice(0, 10).split('-').map(Number)
+  const at = (days: number, hm: string) => fromZonedInput(`${new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)}T${hm}`, timeZone)!
+  const toMonday = (8 - new Date(Date.UTC(y, m - 1, d)).getUTCDay()) % 7 || 7
+  const out: { key: SchedulePreset; at: number }[] = [
+    { key: 'tomorrowMorning', at: at(1, '08:00') },
+    { key: 'tomorrowAfternoon', at: at(1, '13:00') },
+  ]
+  if (toMonday > 1) out.push({ key: 'monday', at: at(toMonday, '08:00') })
+  return out
+}
+
+/** Medium date and time, e.g. "ven. 22 nov., 08:00". */
+export function dateTimeShort(unix: number): string {
+  return new Date(unix * 1000).toLocaleString(locale(), { timeZone: tz(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
 export function fullDate(unix: number): string {
   return new Date(unix * 1000).toLocaleString(locale(), { timeZone: tz(), dateStyle: 'full', timeStyle: 'short' })
 }

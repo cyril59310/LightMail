@@ -280,7 +280,7 @@ func writeAlternatives(iw *mail.InlineWriter, text, html string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.WriteString(hw, html); err != nil {
+	if _, err := io.WriteString(hw, HTMLDocument(html)); err != nil {
 		return err
 	}
 	return hw.Close()
@@ -315,4 +315,14 @@ func BuildReferences(parentRefs, parentMsgID string) []string {
 		refs = append(refs, parentMsgID)
 	}
 	return refs
+}
+
+// HTMLDocument wraps an HTML fragment (as produced by the editor) in a
+// complete document. Anti-spam filters penalise HTML parts without <html>
+// and <body>; a complete document is returned unchanged.
+func HTMLDocument(fragment string) string {
+	if strings.Contains(strings.ToLower(fragment[:min(len(fragment), 1024)]), "<html") {
+		return fragment
+	}
+	return "<!DOCTYPE html>\r\n<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"></head>\r\n<body>" + fragment + "</body></html>\r\n"
 }

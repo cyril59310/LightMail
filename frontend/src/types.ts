@@ -188,6 +188,8 @@ export interface OutboxItem {
   from: string
   recipients: string[]
   attempts: number
+  /** Draft kept until the message is sent (reopened by "cancel and edit"). */
+  draftId?: number
   nextAttemptAt: number
   lastError?: string
   sentAt?: number

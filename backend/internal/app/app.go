@@ -79,6 +79,9 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 		log.Warn("TLS certificate verification is DISABLED (LIGHTMAIL_DEV_ALLOW_INSECURE_TLS): never use this in production")
 	}
 	as := &accounts.Service{DB: db, KR: kr, OAuth: om, Policy: policy, Metrics: m}
+	if cfg.PublicURL != nil {
+		as.HeloName = cfg.PublicURL.Hostname()
+	}
 	eng := syncer.New(cfg, db, as, hub, notifier, bs, m, log)
 	om.OnReauth = func(ctx context.Context, a *store.Account, reason string) {
 		_ = db.SetAccountStatus(ctx, a.ID, store.StatusAuthError, "OAuth2 authorisation expired or revoked ("+reason+"): reconnect the account")

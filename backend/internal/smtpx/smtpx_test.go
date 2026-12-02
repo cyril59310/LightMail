@@ -103,3 +103,23 @@ func TestXOAuth2(t *testing.T) {
 		t.Fatalf("expected auth error, got %v", err)
 	}
 }
+
+func TestHeloName(t *testing.T) {
+	cases := []struct {
+		in   []string
+		want string
+	}{
+		{[]string{"mail.example.org", "example.com"}, "mail.example.org"},
+		{[]string{"localhost", "Example.COM"}, "example.com"},
+		{[]string{"127.0.0.1", "example.com"}, "example.com"},
+		{[]string{"::1", "example.com"}, "example.com"},
+		{[]string{"lightmail.local", "nas.lan", "box"}, ""},
+		{[]string{"", "bad_host.example.com", "-x.example.com"}, ""},
+		{[]string{"mail.example.org."}, "mail.example.org"},
+	}
+	for _, c := range cases {
+		if got := HeloName(c.in...); got != c.want {
+			t.Errorf("HeloName(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
