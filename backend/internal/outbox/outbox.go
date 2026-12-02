@@ -219,7 +219,7 @@ func (s *Service) send(ctx context.Context, it *store.OutboxItem) {
 	}
 	c.Quit()
 	s.m.SMTPSent.Inc()
-	log.Info("message sent", "recipients", len(it.Rcpts))
+	log.Info("message sent", "recipients", len(it.Rcpts), "server_reply", c.LastReply())
 	s.markSent(ctx, it, a)
 }
 
