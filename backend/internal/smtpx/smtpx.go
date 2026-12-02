@@ -59,6 +59,8 @@ type Options struct {
 
 type Client struct {
 	c *smtp.Client
+	// reply is the server text after the end of DATA (often a queue id).
+	reply string
 }
 
 // Dial connects with implicit TLS or mandatory STARTTLS and authenticates.
@@ -156,12 +158,16 @@ func (cl *Client) Send(from string, rcpts []string, raw io.Reader) error {
 		// server must not deliver it.
 		return &SendError{Temporary, "data body", err}
 	}
-	if _, err := w.CloseWithResponse(); err != nil {
+	resp, err := w.CloseWithResponse()
+	if err != nil {
 		var se *smtp.SMTPError
 		if errors.As(err, &se) {
 			return classify("end of data", err)
 		}
 		return &SendError{Ambiguous, "end of data", err}
+	}
+	if resp != nil {
+		cl.reply = resp.StatusText
 	}
 	return nil
 }
@@ -173,6 +179,10 @@ func (cl *Client) Quit() {
 }
 
 func (cl *Client) Close() { _ = cl.c.Close() }
+
+// LastReply is the text of the server reply to the last accepted message
+// (for example "2.0.0 Ok: queued as 22CFE940EE9"), useful to trace it.
+func (cl *Client) LastReply() string { return cl.reply }
 
 // MaxSize returns the SIZE limit advertised by the server (0 if none).
 func (cl *Client) MaxSize() int {
