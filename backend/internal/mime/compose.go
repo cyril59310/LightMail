@@ -44,6 +44,9 @@ type Outgoing struct {
 	AutoReplied bool
 }
 
+// UserAgent is written in the User-Agent header of outgoing mail.
+const UserAgent = "LightMail"
+
 var ErrNoRecipients = errors.New("at least one recipient is required")
 
 // ValidateAddress parses a single address strictly (no display-name
@@ -169,6 +172,9 @@ func (o *Outgoing) Build(w io.Writer) error {
 		h.Set("Auto-Submitted", "auto-replied")
 		h.Set("X-Auto-Response-Suppress", "All")
 	}
+	// Some submission servers (OVH) silently drop, after accepting it, a
+	// multipart message that does not name the program that wrote it.
+	h.Set("User-Agent", UserAgent)
 	h.Set("MIME-Version", "1.0")
 
 	textBody := o.Text
