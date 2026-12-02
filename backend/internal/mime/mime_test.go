@@ -182,6 +182,9 @@ func TestComposeBccHiddenAndHeadersSafe(t *testing.T) {
 	if strings.Contains(raw, "secret@example.com") {
 		t.Fatal("Bcc leaked in headers")
 	}
+	if !strings.Contains(raw, "User-Agent: "+UserAgent) {
+		t.Fatal("User-Agent header missing (OVH drops such messages)")
+	}
 	if strings.Contains(raw, "\nBcc:") {
 		t.Fatal("header injection")
 	}
