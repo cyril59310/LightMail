@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api } from '../api'
 import type { Action } from '../actions'
 import { t } from '../i18n'
+import { withLabel } from '../labels'
 import { openCompose, useStore } from '../store'
 import type { Folder, MessageDetail } from '../types'
 import { accountColor, accountLabel, displayName, folderLabel, formatAddress, formatSize, fullDate, previewKind, shortDate } from '../util'
@@ -9,6 +10,7 @@ import { AttachmentViewer, attachmentURL } from './AttachmentViewer'
 import { saveToContacts } from './Contacts'
 import { Modal } from './Dialogs'
 import { Icon } from './Icons'
+import { LabelChips, LabelMenu } from './Labels'
 
 interface Props {
   messageId: number
@@ -27,6 +29,20 @@ export function Reader({ messageId, onAct, onClose, onOpenMessage }: Props) {
   const [plain, setPlain] = useState(false)
   const [headers, setHeaders] = useState<string | null>(null)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [labelOpen, setLabelOpen] = useState(false)
+  const closeLabels = useCallback(() => setLabelOpen(false), [])
+  // "l" opens the label menu of the message being read.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.key !== 'l' || el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (document.querySelector('.modal-backdrop')) return
+      e.preventDefault()
+      setLabelOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // Index in previewAtts of the attachment shown in the viewer.
   const [preview, setPreview] = useState<number | null>(null)
   useEffect(() => setPreview(null), [messageId])
@@ -127,6 +143,21 @@ export function Reader({ messageId, onAct, onClose, onOpenMessage }: Props) {
             </div>
           )}
         </div>
+        <div className="menu-wrap">
+          <button className="icon-btn" title={t('label.apply') + ' (l)'} aria-label={t('label.apply')} onClick={() => setLabelOpen((v) => !v)} aria-expanded={labelOpen}>
+            <Icon name="tag" />
+          </button>
+          {labelOpen && (
+            <LabelMenu
+              messages={[m]}
+              onApply={(l, add) => {
+                setDetail((d) => (d ? { ...d, message: withLabel(d.message, l, add) } : d))
+                void onAct(add ? 'label' : 'unlabel', [m.id], l.id)
+              }}
+              onClose={closeLabels}
+            />
+          )}
+        </div>
         <button className="icon-btn" title={role === 'junk' ? t('act.notSpam') : t('act.spam')} onClick={() => onAct(role === 'junk' ? 'notspam' : 'spam', [m.id])}>
           <Icon name="spam" />
         </button>
@@ -147,6 +178,7 @@ export function Reader({ messageId, onAct, onClose, onOpenMessage }: Props) {
           {m.subject || t('list.noSubject')}
           {m.priority > 0 && <span className="tag warn">{t('read.priorityHigh')}</span>}
         </h1>
+        <LabelChips message={m} />
         <div className="reader-meta">
           <div className="avatar" style={{ background: accountColor(acct) }} aria-hidden="true">
             {(displayName(m.from)[0] || '?').toUpperCase()}

@@ -28,6 +28,8 @@ type Client struct {
 	Caps     imap.CapSet
 	selected string
 	readOnly bool
+	// permFlags is the PERMANENTFLAGS list of the selected mailbox (nil if not sent).
+	permFlags []imap.Flag
 }
 
 type DialOptions struct {
@@ -154,7 +156,27 @@ func (c *Client) SelectMailbox(name string, condstore bool) (*imap.SelectData, e
 		return nil, err
 	}
 	c.selected = name
+	c.permFlags = data.PermanentFlags
 	return data, nil
+}
+
+// ErrKeywordsUnsupported means the selected mailbox cannot store a keyword
+// (the server would accept it for the session only, or not at all).
+var ErrKeywordsUnsupported = errors.New("this mail server does not support labels (IMAP keywords) in this folder")
+
+// AcceptsKeyword reports whether the selected mailbox keeps kw for good:
+// PERMANENTFLAGS lists it or allows new keywords (\*). A server that sends no
+// PERMANENTFLAGS makes every flag permanent (RFC 9051).
+func (c *Client) AcceptsKeyword(kw string) bool {
+	if c.permFlags == nil {
+		return true
+	}
+	for _, f := range c.permFlags {
+		if f == imap.FlagWildcard || strings.EqualFold(string(f), kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // Selected returns the currently selected mailbox name ("" if none).

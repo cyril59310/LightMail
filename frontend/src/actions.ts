@@ -5,7 +5,15 @@ import { t } from './i18n'
 import { bumpLists, getState, loadCounters, loadFolders, toast } from './store'
 import type { Message } from './types'
 
-export type Action = 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'trash' | 'delete' | 'move' | 'spam' | 'notspam'
+export type Action = 'read' | 'unread' | 'star' | 'unstar' | 'archive' | 'trash' | 'delete' | 'move' | 'spam' | 'notspam' | 'label' | 'unlabel'
+
+/** Actions that change a flag or a label without moving the message. */
+export const inPlaceActions: readonly Action[] = ['read', 'unread', 'star', 'unstar', 'label', 'unlabel']
+
+/** Request body of an action: targetId is the destination folder of "move", the label of "label" and "unlabel". */
+function actionBody(ids: number[], action: Action, targetId?: number) {
+  return action === 'label' || action === 'unlabel' ? { ids, action, labelId: targetId } : { ids, action, folderId: targetId }
+}
 
 interface Result {
   ok: number[]
@@ -40,12 +48,12 @@ export async function runAction(msgs: Message[], action: Action, folderId?: numb
     action = resolved
   }
   try {
-    const r = await api.post<Result>('/messages/actions', { ids: msgs.map((m) => m.id), action, folderId })
+    const r = await api.post<Result>('/messages/actions', actionBody(msgs.map((m) => m.id), action, folderId))
     const failed = Object.values(r.failed ?? {})
     if (failed.length) toast(t('act.failed', { err: failed[0] }), 'error')
     void loadCounters().catch(() => {})
     void loadFolders().catch(() => {})
-    if (!['read', 'unread', 'star', 'unstar'].includes(action)) bumpLists()
+    if (!inPlaceActions.includes(action)) bumpLists()
     return r.ok
   } catch (e) {
     const err = e instanceof ApiError ? e.message : String(e)
@@ -72,13 +80,16 @@ export function optimisticPatch(action: Action): Partial<Message> | 'remove' | n
     case 'spam':
     case 'notspam':
       return 'remove'
+    case 'label':
+    case 'unlabel':
+      return null // depends on the label: see withLabel()
   }
 }
 
 /** Action on messages that are not part of the visible list (e.g. thread). */
 export async function runActionIds(ids: number[], action: Action, folderId?: number) {
   try {
-    await api.post<Result>('/messages/actions', { ids, action, folderId })
+    await api.post<Result>('/messages/actions', actionBody(ids, action, folderId))
     bumpLists()
     void loadCounters().catch(() => {})
   } catch (e) {

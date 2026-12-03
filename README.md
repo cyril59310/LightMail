@@ -8,7 +8,7 @@ Client mail **léger, multi-comptes et auto-hébergeable** : un binaire Go uniqu
 
 - IMAP (TLS / STARTTLS obligatoires) et SMTP (465 / 587), synchronisation incrémentale (UID, UIDVALIDITY, CONDSTORE), IMAP IDLE
 - **OAuth2** Google et Microsoft (Authorization Code + PKCE, XOAUTH2), comptes IMAP/SMTP classiques (Yahoo, iCloud, Fastmail, Zoho, Orange, Free, La Poste, Proton via Bridge, serveur personnalisé)
-- Boîte de réception unifiée, favoris, dossiers, recherche avec opérateurs (`from:`, `has:attachment`, `is:unread`, `after:`…), recherche serveur
+- Boîte de réception unifiée, favoris, dossiers, **étiquettes de couleur** (mots-clés IMAP, visibles dans Thunderbird), recherche avec opérateurs (`from:`, `has:attachment`, `is:unread`, `after:`…), recherche serveur
 - Lecture HTML **assainie et isolée** (iframe sandbox sans script, images distantes bloquées par défaut), pièces jointes à la demande
 - Rédaction texte/HTML, brouillons synchronisés, pièces jointes, **annulation d'envoi**, gestion des envois au résultat incertain
 - Secrets chiffrés au repos (AES-256-GCM), sessions sécurisées, CSRF, protection anti force brute, journaux sans secrets

@@ -43,6 +43,9 @@ type Message struct {
 	Structure      string    `json:"-"`
 	BodyFetched    bool      `json:"bodyFetched"`
 
+	// KeywordList is Keywords as a list, for clients (labels are keywords).
+	KeywordList []string `json:"keywords"`
+
 	// Populated on insert only.
 	Attachments []Attachment `json:"-"`
 	// Automated is set from the headers at fetch time (not stored): the
@@ -77,6 +80,7 @@ func scanMessage(s scanner) (*Message, error) {
 		return nil, notFound(err)
 	}
 	m.Seen, m.Flagged, m.Answered, m.Draft, m.Forwarded, m.HasAttachments, m.BodyFetched = seen == 1, flagged == 1, answered == 1, draft == 1, fwd == 1, att == 1, body == 1
+	m.KeywordList = strings.Fields(m.Keywords)
 	_ = json.Unmarshal([]byte(to), &m.To)
 	_ = json.Unmarshal([]byte(cc), &m.Cc)
 	_ = json.Unmarshal([]byte(bcc), &m.Bcc)

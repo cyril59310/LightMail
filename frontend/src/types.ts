@@ -131,6 +131,16 @@ export interface Message {
   priority: number
   snippet: string
   bodyFetched: boolean
+  /** IMAP keywords: a label is on the message when its keyword is here (case-insensitive). */
+  keywords?: string[]
+}
+
+/** A user's label, put on messages as the IMAP keyword `keyword`. */
+export interface Label {
+  id: number
+  name: string
+  color: string
+  keyword: string
 }
 
 export interface Attachment {

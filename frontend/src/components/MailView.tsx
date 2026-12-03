@@ -18,6 +18,7 @@ export function MailView() {
   const route = useRoute()
   const folders = useStore((s) => s.folders)
   const accounts = useStore((s) => s.accounts)
+  const labels = useStore((s) => s.labels)
   const readingPane = useStore((s) => s.settings.readingPane)
   const [selected, setSelected] = useState<number | null>(null)
   const listRef = useRef<ListHandle | null>(null)
@@ -27,6 +28,10 @@ export function MailView() {
   const { spec, title, showRecipients, currentFolder } = useMemo(() => {
     const [view, param] = route.path
     if (view === 'starred') return { spec: { kind: 'starred' } as ListSpec, title: t('nav.starred'), showRecipients: false, currentFolder: undefined }
+    if (view === 'label') {
+      const l = labels.find((x) => x.id === Number(param))
+      return { spec: { kind: 'label', labelId: Number(param) } as ListSpec, title: l ? l.name : '…', showRecipients: false, currentFolder: undefined }
+    }
     if (view === 'folder') {
       const f = folders.find((x) => x.id === Number(param))
       const a = accounts.find((x) => x.id === f?.accountId)
@@ -50,7 +55,7 @@ export function MailView() {
     }
     const role = view === 'unified' && param ? param : 'inbox'
     return { spec: { kind: 'unified', role } as ListSpec, title: t((unifiedTitles[role] ?? 'nav.unified') as never), showRecipients: role === 'sent' || role === 'drafts', currentFolder: undefined }
-  }, [route, folders, accounts])
+  }, [route, folders, accounts, labels])
 
   // Reset selection when the view changes.
   const specKey = JSON.stringify(spec)

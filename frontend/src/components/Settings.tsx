@@ -10,10 +10,11 @@ import { AutoReplySettings } from './AutoReply'
 import { confirmDialog } from './Dialogs'
 import { deleteFolder, NewFolderDialog } from './FolderDialog'
 import { RichEditor } from './Editor'
+import { LabelSettings } from './Labels'
 import { TwoFactorSettings } from './TwoFactor'
 import { BrandMark, Icon } from './Icons'
 
-const tabs = ['general', 'accounts', 'autoreply', 'notifications', 'security', 'users', 'about'] as const
+const tabs = ['general', 'accounts', 'labels', 'autoreply', 'notifications', 'security', 'users', 'about'] as const
 // Instance-wide tabs, reserved to administrators.
 // "about" is visible to everyone but shows the instance status to administrators only.
 const adminTabs: readonly string[] = ['users']
@@ -36,6 +37,7 @@ export function SettingsPage() {
       </div>
       {tab === 'general' && <General />}
       {tab === 'accounts' && <Accounts selected={Number(route.query.get('id')) || undefined} />}
+      {tab === 'labels' && <LabelSettings />}
       {tab === 'autoreply' && <AutoReplySettings selected={Number(route.query.get('id')) || undefined} />}
       {tab === 'notifications' && <Notifications />}
       {tab === 'security' && <Security />}

@@ -119,6 +119,10 @@ func (s *Server) Handler() http.Handler {
 	priv("POST /api/v1/address-book", s.createSavedContact)
 	priv("PUT /api/v1/address-book/{id}", s.updateSavedContact)
 	priv("DELETE /api/v1/address-book/{id}", s.deleteSavedContact)
+	priv("GET /api/v1/labels", s.listLabels)
+	priv("POST /api/v1/labels", s.createLabel)
+	priv("PUT /api/v1/labels/{id}", s.updateLabel)
+	priv("DELETE /api/v1/labels/{id}", s.deleteLabel)
 
 	priv("GET /api/v1/messages", s.listMessages)
 	priv("GET /api/v1/search", s.searchMessages)

@@ -30,6 +30,7 @@ export function Sidebar({ onNavigate, onLogout }: { onNavigate?: () => void; onL
   const accounts = useStore((s) => s.accounts)
   const rawLayout = useStore((s) => s.settings.accountLayout)
   const folders = useStore((s) => s.folders)
+  const labels = useStore((s) => s.labels)
   const counters = useStore((s) => s.counters)
   const outbox = useStore((s) => s.outbox)
   const me = useStore((s) => s.me)
@@ -188,6 +189,26 @@ export function Sidebar({ onNavigate, onLogout }: { onNavigate?: () => void; onL
         )
       })}
       {accounts.length === 0 && <p className="muted small pad">{t('acct.none')}</p>}
+
+      <div className="nav-account-row nav-labels-head">
+        <div className="nav-section-title">{t('label.title')}</div>
+        <a className="icon-btn small nav-hover-btn" href={href('settings/labels')} onClick={onNavigate} title={t('label.manage')} aria-label={t('label.manage')}>
+          <Icon name="plus" size={14} />
+        </a>
+      </div>
+      {labels.map((l) => (
+        <a key={l.id} href={href('label/' + l.id)} className={'nav-item folder' + (cur === 'label/' + l.id ? ' active' : '')} onClick={onNavigate} title={l.name} aria-current={cur === 'label/' + l.id ? 'page' : undefined}>
+          <span className="label-icon" style={{ color: l.color }}>
+            <Icon name="tag" size={16} />
+          </span>
+          <span className="nav-label">{l.name}</span>
+        </a>
+      ))}
+      {labels.length === 0 && (
+        <a className="nav-item folder muted" href={href('settings/labels')} onClick={onNavigate}>
+          <span className="nav-label small">{t('label.createFirst')}</span>
+        </a>
+      )}
 
       <div className="nav-footer">
         <NavLink to="contacts" icon="book" label={t('nav.contacts')} active={cur === 'contacts'} onNavigate={onNavigate} />

@@ -163,6 +163,50 @@ type ActionResult struct {
 // Apply performs an action on messages (grouped by folder) on the server
 // first, then mirrors it locally.
 func (e *Engine) Apply(ctx context.Context, userID int64, msgs []*store.Message, action string, destFolderID int64) *ActionResult {
+	return e.perFolder(ctx, userID, msgs, func(f *store.Folder, msgs []*store.Message, touched map[int64]int64) error {
+		return e.applyGroup(ctx, f, msgs, action, destFolderID, touched)
+	})
+}
+
+// SetKeyword adds (or removes) an IMAP keyword, such as a label, on messages:
+// on the server first, then locally.
+func (e *Engine) SetKeyword(ctx context.Context, userID int64, msgs []*store.Message, keyword string, add bool) *ActionResult {
+	return e.perFolder(ctx, userID, msgs, func(f *store.Folder, msgs []*store.Message, _ map[int64]int64) error {
+		var todo []*store.Message
+		uids := []uint32{}
+		for _, m := range msgs {
+			if store.HasKeyword(m.Keywords, keyword) != add {
+				todo = append(todo, m)
+				uids = append(uids, m.UID)
+			}
+		}
+		if len(todo) == 0 {
+			return nil
+		}
+		err := e.WithConn(ctx, f.AccountID, func(c *imapx.Client) error {
+			if err := c.SelectIfNeeded(f.Name); err != nil {
+				return err
+			}
+			if add && !c.AcceptsKeyword(keyword) {
+				return imapx.ErrKeywordsUnsupported
+			}
+			return c.SetFlags(imapx.UIDSetOf(uids), add, imap.Flag(keyword))
+		})
+		if err != nil {
+			return err
+		}
+		for _, m := range todo {
+			if err := e.db.SetMessageKeyword(ctx, m.ID, keyword, add); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// perFolder runs fn on the messages of each folder, then tells the clients
+// which folders changed.
+func (e *Engine) perFolder(ctx context.Context, userID int64, msgs []*store.Message, fn func(f *store.Folder, msgs []*store.Message, touched map[int64]int64) error) *ActionResult {
 	res := &ActionResult{Failed: map[int64]string{}}
 	type group struct {
 		folder *store.Folder
@@ -184,7 +228,7 @@ func (e *Engine) Apply(ctx context.Context, userID int64, msgs []*store.Message,
 	}
 	touched := map[int64]int64{} // folder -> account
 	for _, g := range groups {
-		err := e.applyGroup(ctx, g.folder, g.msgs, action, destFolderID, touched)
+		err := fn(g.folder, g.msgs, touched)
 		for _, m := range g.msgs {
 			if err != nil {
 				res.Failed[m.ID] = imapx.Describe(err)

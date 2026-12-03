@@ -1,15 +1,18 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, api, qs } from '../api'
 import { confirmAction, deleteAll, optimisticPatch, runAction, type Action } from '../actions'
+import { withLabel } from '../labels'
 import { t } from '../i18n'
 import { openCompose, saveSettings, setState, toast, useStore } from '../store'
 import type { Account, Message, Page } from '../types'
 import { accountColor, displayName, folderLabel, formatSize, shortDate } from '../util'
 import { Icon } from './Icons'
+import { LabelChips, LabelMenu } from './Labels'
 
 export type ListSpec =
   | { kind: 'unified'; role: string }
   | { kind: 'starred' }
+  | { kind: 'label'; labelId: number }
   | { kind: 'folder'; folderId: number }
   | { kind: 'search'; q: string; folderId?: number; server?: boolean }
 
@@ -25,6 +28,8 @@ function specURL(spec: ListSpec, limit: number, cursor: string, filters: { unrea
   switch (spec.kind) {
     case 'unified':
       return '/messages' + qs({ view: 'unified', role: spec.role, ...f })
+    case 'label':
+      return '/messages' + qs({ view: 'label', labelId: spec.labelId, ...f })
     case 'starred':
       return '/messages' + qs({ view: 'starred', ...f })
     case 'folder':
@@ -58,7 +63,9 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
   const listVersion = useStore((s) => s.listVersion)
   const accounts = useStore((s) => s.accounts)
   const folders = useStore((s) => s.folders)
+  const labels = useStore((s) => s.labels)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [labelOpen, setLabelOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
   const sortBy: SortKey = (SORT_KEYS as readonly string[]).includes(settings.sortBy) ? (settings.sortBy as SortKey) : 'date'
   const sortOrder = settings.sortOrder === 'asc' ? 'asc' : 'desc'
@@ -81,7 +88,10 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
   const [warning, setWarning] = useState('')
   const [checked, setChecked] = useState<Set<number>>(new Set())
   useEffect(() => {
-    if (checked.size === 0) setMoveOpen(false)
+    if (checked.size === 0) {
+      setMoveOpen(false)
+      setLabelOpen(false)
+    }
   }, [checked.size])
   const [filters, setFilters] = useState({ unread: false, att: false })
   const [scrollTop, setScrollTop] = useState(0)
@@ -143,7 +153,8 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
     setItems((prev) => (p === 'remove' ? prev.filter((m) => !ids.includes(m.id)) : prev.map((m) => (ids.includes(m.id) ? { ...m, ...p } : m))))
   }
 
-  const act = async (action: Action, ids?: number[], folderId?: number) => {
+  /** targetId: destination folder of "move", label of "label" and "unlabel". */
+  const act = async (action: Action, ids?: number[], targetId?: number) => {
     const targetIds = ids ?? [...checked]
     const targets = items.filter((m) => targetIds.includes(m.id))
     if (!targets.length) return
@@ -153,17 +164,28 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
     action = resolved
     const before = items
     const op = optimisticPatch(action)
-    const removing = op === 'remove'
+    const label = action === 'label' || action === 'unlabel' ? labels.find((l) => l.id === targetId) : undefined
+    // In a label view, taking that label off a message removes it from the view.
+    const removing = op === 'remove' || (action === 'unlabel' && spec.kind === 'label' && spec.labelId === targetId)
+    const change = (ids: number[]) =>
+      setItems((prev) =>
+        prev.flatMap((m) => {
+          if (!ids.includes(m.id)) return [m]
+          if (removing) return []
+          if (label) return [withLabel(m, label, action === 'label')]
+          return [op ? { ...m, ...op } : m]
+        }),
+      )
     let nextSel: Message | null = null
     if (removing && selectedId && targetIds.includes(selectedId)) {
       const idx = items.findIndex((m) => m.id === selectedId)
       nextSel = items.slice(idx + 1).find((m) => !targetIds.includes(m.id)) ?? items.slice(0, idx).reverse().find((m) => !targetIds.includes(m.id)) ?? null
     }
-    if (op) patch(targetIds, op)
-    const ok = await runAction(targets, action, folderId, { confirmed: true })
+    change(targetIds)
+    const ok = await runAction(targets, action, targetId, { confirmed: true })
     if (ok.length < targets.length) {
       setItems(before) // revert on failure
-      if (ok.length && op) patch(ok, op)
+      if (ok.length) change(ok)
       return
     }
     if (removing) {
@@ -266,6 +288,12 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
                   ))}
                 </div>
               )}
+            </div>
+            <div className="menu-wrap">
+              <button className="icon-btn" title={t('label.apply')} aria-label={t('label.apply')} onClick={() => setLabelOpen((v) => !v)} aria-expanded={labelOpen}>
+                <Icon name="tag" />
+              </button>
+              {labelOpen && <LabelMenu messages={checkedMsgs} onApply={(l, add) => void act(add ? 'label' : 'unlabel', undefined, l.id)} onClose={() => setLabelOpen(false)} alignRight />}
             </div>
             <button className="icon-btn" title={anyUnread ? t('act.markRead') : t('act.markUnread')} onClick={() => act(anyUnread ? 'read' : 'unread')}>
               <Icon name={anyUnread ? 'mailOpen' : 'mail'} />
@@ -413,6 +441,7 @@ const Row = memo(function Row({ m, top, height, compact, selected, checked, acco
           <span className="row-date">{shortDate(sortBy === 'arrival' ? m.internalDate : m.date)}</span>
         </div>
         <div className="row-subject">
+          <LabelChips message={m} max={3} />
           {m.subject || t('list.noSubject')}
           {compact && m.snippet && <span className="row-snippet inline"> — {m.snippet}</span>}
         </div>

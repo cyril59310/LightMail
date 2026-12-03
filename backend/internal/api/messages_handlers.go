@@ -130,6 +130,13 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 	case "starred":
 		f.Starred, f.ExcludeTrash = true, true
+	case "label":
+		l, err := s.DB.Label(r.Context(), u.ID, queryID(r, "labelId"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		f.Keyword, f.ExcludeTrash = l.Keyword, true
 	default:
 		badRequest(w, "invalid view")
 		return
@@ -502,18 +509,25 @@ func (l *limitedBuilder) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Actions that put a label on messages or take it off (labelId names the label).
+const (
+	actLabel   = "label"
+	actUnlabel = "unlabel"
+)
+
 func (s *Server) messageActions(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IDs      []int64 `json:"ids"`
 		Action   string  `json:"action"`
 		FolderID int64   `json:"folderId"`
+		LabelID  int64   `json:"labelId"`
 	}
 	if !readJSON(w, r, &req, 256<<10) {
 		return
 	}
 	switch req.Action {
 	case syncer.ActRead, syncer.ActUnread, syncer.ActStar, syncer.ActUnstar, syncer.ActArchive, syncer.ActTrash,
-		syncer.ActDelete, syncer.ActMove, syncer.ActSpam, syncer.ActNotSpam:
+		syncer.ActDelete, syncer.ActMove, syncer.ActSpam, syncer.ActNotSpam, actLabel, actUnlabel:
 	default:
 		badRequest(w, "invalid action")
 		return
@@ -545,9 +559,21 @@ func (s *Server) messageActions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	var label *store.Label
+	if req.Action == actLabel || req.Action == actUnlabel {
+		if label, err = s.DB.Label(r.Context(), u.ID, req.LabelID); err != nil {
+			badRequest(w, "invalid label")
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	res := s.Engine.Apply(ctx, u.ID, msgs, req.Action, req.FolderID)
+	var res *syncer.ActionResult
+	if label != nil {
+		res = s.Engine.SetKeyword(ctx, u.ID, msgs, label.Keyword, req.Action == actLabel)
+	} else {
+		res = s.Engine.Apply(ctx, u.ID, msgs, req.Action, req.FolderID)
+	}
 	status := http.StatusOK
 	if len(res.OK) == 0 {
 		status = http.StatusBadGateway

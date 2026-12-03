@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { ApiError, api } from './api'
 import { t } from './i18n'
-import type { Account, AccountLayout, Counters, Folder, Me, Notification, OutboxItem, Settings } from './types'
+import type { Account, AccountLayout, Counters, Folder, Label, Me, Notification, OutboxItem, Settings } from './types'
 
 export interface Toast {
   id: number
@@ -25,6 +25,7 @@ export interface State {
   me: Me | null
   accounts: Account[]
   folders: Folder[]
+  labels: Label[]
   settings: Settings
   counters: Counters
   notifications: Notification[]
@@ -39,6 +40,7 @@ let state: State = {
   me: null,
   accounts: [],
   folders: [],
+  labels: [],
   settings: {},
   counters: { unifiedUnread: 0, starred: 0, accounts: {} },
   notifications: [],
@@ -104,6 +106,11 @@ export async function loadFolders() {
   setState({ folders: r.items })
 }
 
+export async function loadLabels() {
+  const r = await api.get<{ items: Label[] }>('/labels')
+  setState({ labels: r.items })
+}
+
 export async function loadCounters() {
   const c = await api.get<Counters>('/counters')
   setState({ counters: c })
@@ -148,7 +155,7 @@ export async function loadOutbox() {
 }
 
 export async function loadAll() {
-  await Promise.allSettled([loadAccounts(), loadFolders(), loadCounters(), loadSettings(), loadNotifications(), loadOutbox()])
+  await Promise.allSettled([loadAccounts(), loadFolders(), loadLabels(), loadCounters(), loadSettings(), loadNotifications(), loadOutbox()])
 }
 
 export async function saveSettings(patch: Settings) {

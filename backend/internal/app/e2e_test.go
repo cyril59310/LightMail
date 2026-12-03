@@ -180,6 +180,7 @@ func TestAllPrivateRoutesRequireAuth(t *testing.T) {
 		{"POST", "/api/v1/oauth/google/start"}, {"GET", "/api/v1/oauth/google/callback?code=x&state=y"},
 		{"POST", "/api/v1/auth/logout-all"}, {"POST", "/api/v1/auth/password"}, {"GET", "/api/v1/auth/2fa"}, {"POST", "/api/v1/auth/2fa/setup"}, {"POST", "/api/v1/auth/2fa/enable"}, {"POST", "/api/v1/auth/2fa/disable"}, {"POST", "/api/v1/auth/2fa/recovery"}, {"GET", "/api/v1/counters"}, {"GET", "/api/v1/contacts?q=ab"},
 		{"GET", "/api/v1/address-book"}, {"POST", "/api/v1/address-book"}, {"PUT", "/api/v1/address-book/1"}, {"DELETE", "/api/v1/address-book/1"},
+		{"GET", "/api/v1/labels"}, {"POST", "/api/v1/labels"}, {"PUT", "/api/v1/labels/1"}, {"DELETE", "/api/v1/labels/1"},
 	}
 	for _, r := range routes {
 		resp, _ := c.do(r[0], r[1], map[string]string{})
@@ -1108,5 +1109,101 @@ func TestScheduledSendOverHTTP(t *testing.T) {
 	}
 	if !canceled {
 		t.Fatalf("first schedule not canceled: %s", b)
+	}
+}
+
+func TestLabelsOverHTTP(t *testing.T) {
+	e := startE2E(t)
+	if _, err := e.app.DB.CreateUser(context.Background(), "bob", mustHash(t), false); err != nil {
+		t.Fatal(err)
+	}
+	c := e.client()
+	c.login("admin", adminPassword)
+	bob := e.client()
+	bob.login("bob", "mallory-password-1")
+
+	now := time.Now()
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Devis", "corps", now.Add(-time.Hour)))
+	// Tagged "travail" by another client (Thunderbird gives this keyword to a tag named "Travail").
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("eve@test", "alice@test", "Réunion", "corps", now), imap.Flag("travail"))
+	e.addAccount(c)
+	items := e.waitInbox(c, 2)
+	devis := int64(items[1]["id"].(float64))
+
+	type label struct {
+		ID      int64
+		Name    string
+		Color   string
+		Keyword string
+	}
+	resp, b := c.do("POST", "/api/v1/labels", map[string]string{"name": "  Travail ", "color": "#2563EB"})
+	if resp.StatusCode != 201 {
+		t.Fatalf("create: %d %s", resp.StatusCode, b)
+	}
+	work := decode[label](t, b)
+	if work.Name != "Travail" || work.Color != "#2563eb" || work.Keyword != "travail" {
+		t.Fatalf("created: %+v", work)
+	}
+	if resp, b := c.do("POST", "/api/v1/labels", map[string]string{"name": "TRAVAIL", "color": "#000000"}); resp.StatusCode != 409 || !strings.Contains(string(b), "label_exists") {
+		t.Fatalf("duplicate accepted: %d %s", resp.StatusCode, b)
+	}
+	for _, bad := range []map[string]string{{"name": "", "color": "#000000"}, {"name": "x", "color": "red"}, {"name": strings.Repeat("a", 41), "color": "#000000"}} {
+		if resp, _ := c.do("POST", "/api/v1/labels", bad); resp.StatusCode != 400 {
+			t.Errorf("invalid label %v accepted: %d", bad, resp.StatusCode)
+		}
+	}
+
+	labelView := func(cl *client, id int64) []map[string]any {
+		_, b := cl.do("GET", fmt.Sprintf("/api/v1/messages?view=label&labelId=%d", id), nil)
+		return decode[struct{ Items []map[string]any }](t, b).Items
+	}
+	// The message tagged elsewhere already carries the label.
+	if got := labelView(c, work.ID); len(got) != 1 || got[0]["subject"] != "Réunion" {
+		t.Fatalf("label view: %v", got)
+	}
+	if resp, b := c.do("POST", "/api/v1/messages/actions", map[string]any{"ids": []int64{devis}, "action": "label", "labelId": work.ID}); resp.StatusCode != 200 {
+		t.Fatalf("label: %d %s", resp.StatusCode, b)
+	}
+	got := labelView(c, work.ID)
+	if len(got) != 2 || fmt.Sprint(got[1]["keywords"]) != "[travail]" {
+		t.Fatalf("after label: %v", got)
+	}
+
+	// Bob cannot see, change, use or delete the admin's label.
+	path := fmt.Sprintf("/api/v1/labels/%d", work.ID)
+	if _, b := bob.do("GET", "/api/v1/labels", nil); len(decode[struct{ Items []label }](t, b).Items) != 0 {
+		t.Fatalf("bob sees: %s", b)
+	}
+	if resp, _ := bob.do("PUT", path, map[string]string{"name": "x", "color": "#000000"}); resp.StatusCode != 404 {
+		t.Fatalf("bob renamed: %d", resp.StatusCode)
+	}
+	if resp, _ := bob.do("GET", fmt.Sprintf("/api/v1/messages?view=label&labelId=%d", work.ID), nil); resp.StatusCode != 404 {
+		t.Fatalf("bob listed: %d", resp.StatusCode)
+	}
+	if resp, _ := bob.do("DELETE", path, nil); resp.StatusCode != 404 {
+		t.Fatalf("bob deleted: %d", resp.StatusCode)
+	}
+
+	// Renaming keeps the messages labelled.
+	if resp, b := c.do("PUT", path, map[string]string{"name": "Boulot", "color": "#16a34a"}); resp.StatusCode != 200 || decode[label](t, b).Keyword != "travail" {
+		t.Fatalf("rename: %d %s", resp.StatusCode, b)
+	}
+	if got := labelView(c, work.ID); len(got) != 2 {
+		t.Fatalf("after rename: %v", got)
+	}
+	if resp, b := c.do("POST", "/api/v1/messages/actions", map[string]any{"ids": []int64{devis}, "action": "unlabel", "labelId": work.ID}); resp.StatusCode != 200 {
+		t.Fatalf("unlabel: %d %s", resp.StatusCode, b)
+	}
+	if got := labelView(c, work.ID); len(got) != 1 {
+		t.Fatalf("after unlabel: %v", got)
+	}
+
+	// Deleting the label takes the keyword off the messages.
+	if resp, b := c.do("DELETE", path, nil); resp.StatusCode != 200 || !strings.Contains(string(b), `"failed":0`) {
+		t.Fatalf("delete: %d %s", resp.StatusCode, b)
+	}
+	_, b = c.do("GET", "/api/v1/messages?view=unified", nil)
+	if strings.Contains(string(b), "travail") {
+		t.Fatalf("keyword left on messages: %s", b)
 	}
 }

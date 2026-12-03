@@ -168,6 +168,20 @@ components:
         priority: { type: integer }
         snippet: { type: string }
         bodyFetched: { type: boolean }
+        keywords: { type: array, items: { type: string }, description: "IMAP keywords of the message; a label is on it when its keyword is here (case-insensitive)" }
+    Label:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        color: { type: string, example: "#2563eb" }
+        keyword: { type: string, description: "IMAP keyword put on labelled messages; set at creation, never changed" }
+    LabelInput:
+      type: object
+      required: [name, color]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40 }
+        color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
     Attachment:
       type: object
       properties:
@@ -430,11 +444,32 @@ paths:
     delete:
       summary: Delete a contact
       responses: { "204": { description: Deleted }, "404": { description: Not a contact of this user } }
+  /labels:
+    get:
+      summary: Labels of the signed-in user (private to that user), sorted by name
+      responses: { "200": { description: "{items:[Label]}" } }
+    post:
+      summary: Create a label; its keyword is derived from the name
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LabelInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } } }
+        "400": { description: Invalid name or color }
+        "409": { description: "label_exists (same name, case ignored) or label_limit" }
+  /labels/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    put:
+      summary: Rename or recolour a label (messages keep it)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LabelInput" } } } }
+      responses: { "200": { description: OK }, "404": { description: Not a label of this user }, "409": { description: label_exists } }
+    delete:
+      summary: Delete a label and take its keyword off the messages that carry it
+      responses: { "200": { description: "{failed: number of messages the server did not change}" }, "404": { description: Not a label of this user } }
   /messages:
     get:
-      summary: List messages (folder, unified or starred view)
+      summary: List messages (folder, unified, starred or label view)
       parameters:
-        - { name: view, in: query, schema: { type: string, enum: [folder, unified, starred] } }
+        - { name: view, in: query, schema: { type: string, enum: [folder, unified, starred, label] } }
+        - { name: labelId, in: query, schema: { type: integer }, description: label of the label view }
         - { name: folderId, in: query, schema: { type: integer } }
         - { name: role, in: query, schema: { type: string, enum: [inbox, sent, drafts, archive, trash, junk] } }
         - { name: accountId, in: query, schema: { type: integer } }
@@ -498,8 +533,9 @@ paths:
               required: [ids, action]
               properties:
                 ids: { type: array, items: { type: integer }, maxItems: 1000 }
-                action: { type: string, enum: [read, unread, star, unstar, archive, trash, delete, move, spam, notspam] }
+                action: { type: string, enum: [read, unread, star, unstar, archive, trash, delete, move, spam, notspam, label, unlabel] }
                 folderId: { type: integer, description: destination for move }
+                labelId: { type: integer, description: label to put on (label) or take off (unlabel) }
       responses: { "200": { description: "{ok:[ids], failed:{id:reason}}" } }
   /messages/send:
     post:

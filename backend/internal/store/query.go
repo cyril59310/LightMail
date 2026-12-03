@@ -22,6 +22,7 @@ type MessageFilter struct {
 	Unread     *bool
 	Flagged    *bool
 	HasAtt     *bool
+	Keyword    string // only messages carrying this IMAP keyword (a label)
 	From       []string
 	To         []string
 	Subject    []string
@@ -259,6 +260,11 @@ func (db *DB) ListMessages(ctx context.Context, f MessageFilter) ([]*Message, er
 	if f.HasAtt != nil {
 		where = append(where, "m.has_attachments=?")
 		args = append(args, b2i(*f.HasAtt))
+	}
+	if f.Keyword != "" {
+		cond, arg := keywordCond(f.Keyword)
+		where = append(where, "m.keywords<>''", cond)
+		args = append(args, arg)
 	}
 	for _, v := range f.From {
 		where = append(where, "(m.from_addr LIKE ? ESCAPE '\\' OR m.from_name LIKE ? ESCAPE '\\')")

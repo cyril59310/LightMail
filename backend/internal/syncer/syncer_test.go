@@ -340,3 +340,53 @@ func TestIdlePush(t *testing.T) {
 		}
 	}
 }
+
+// A label is an IMAP keyword: it is stored on the server, seen by other
+// clients, and a keyword set elsewhere shows up locally.
+func TestKeywordsOnServer(t *testing.T) {
+	h := newHarness(t, nil)
+	h.srv.AddUser("alice@test", "pw")
+	deliverN(h, "alice@test", 3, time.Now().Add(-time.Hour))
+	a := h.addAccount("alice@test", "pw")
+	h.waitFor("initial sync", func() bool { return h.count(a, "inbox") == 3 })
+	msgs := h.list(a, "inbox")
+
+	res := h.eng.SetKeyword(context.Background(), h.user.ID, []*store.Message{msgs[0], msgs[1]}, "travail", true)
+	if len(res.OK) != 2 {
+		t.Fatalf("set: %+v", res)
+	}
+	m, _ := h.db.MessageForUser(context.Background(), h.user.ID, msgs[0].ID)
+	if !store.HasKeyword(m.Keywords, "travail") {
+		t.Fatalf("local keywords: %q", m.Keywords)
+	}
+	other := h.otherClient("alice@test", "pw")
+	if _, err := other.SelectMailbox("INBOX", false); err != nil {
+		t.Fatal(err)
+	}
+	onServer := func(uid uint32) bool {
+		st, err := other.FetchFlags(imapx.UIDSetOf([]uint32{uid}), 0)
+		if err != nil || len(st) != 1 {
+			t.Fatalf("fetch flags: %v %v", st, err)
+		}
+		_, _, _, _, _, kw := imapx.FlagsToState(st[0].Flags)
+		return store.HasKeyword(kw, "travail")
+	}
+	if !onServer(msgs[0].UID) || !onServer(msgs[1].UID) || onServer(msgs[2].UID) {
+		t.Fatal("keyword not stored on the server")
+	}
+
+	if res := h.eng.SetKeyword(context.Background(), h.user.ID, []*store.Message{m}, "travail", false); len(res.OK) != 1 {
+		t.Fatalf("unset: %+v", res)
+	}
+	if onServer(msgs[0].UID) {
+		t.Fatal("keyword not removed on the server")
+	}
+
+	// Another client tags the third message: the next sync brings it in.
+	other.SetFlags(imapx.UIDSetOf([]uint32{msgs[2].UID}), true, imap.Flag("travail"))
+	h.eng.Trigger(a.ID, true)
+	h.waitFor("keyword from another client", func() bool {
+		m, err := h.db.MessageForUser(context.Background(), h.user.ID, msgs[2].ID)
+		return err == nil && store.HasKeyword(m.Keywords, "travail")
+	})
+}
