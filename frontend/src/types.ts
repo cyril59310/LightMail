@@ -63,6 +63,8 @@ export interface AccountLayout {
   groups: AccountGroup[]
   /** Accounts whose folder list is folded in the sidebar. */
   collapsedAccounts?: number[]
+  /** Folders whose subfolders are folded in the sidebar. */
+  collapsedFolders?: number[]
 }
 
 /** Saved IMAP/SMTP configuration, reused when adding an account (no credentials). */

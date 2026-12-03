@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { href, useRoute } from '../router'
 import { openCompose, saveAccountLayout, useStore } from '../store'
 import type { Account, Folder } from '../types'
-import { accountColor, accountLabel, accountLayout, folderDepth, folderLabel } from '../util'
+import { accountColor, accountLabel, accountLayout, folderDepth, folderLabel, isSubfolder } from '../util'
 import { deleteFolder, NewFolderDialog } from './FolderDialog'
 import { BrandMark, Icon } from './Icons'
 
@@ -63,9 +63,18 @@ export function Sidebar({ onNavigate, onLogout }: { onNavigate?: () => void; onL
     return saveAccountLayout({ ...layout, collapsedAccounts: fold ? [...rest, id] : rest })
   }
 
+  const collapsedFolders = useMemo(() => new Set(layout.collapsedFolders ?? []), [layout.collapsedFolders])
+
+  const toggleFolder = (id: number, fold: boolean) => {
+    const known = new Set(folders.map((f) => f.id))
+    const rest = (layout.collapsedFolders ?? []).filter((x) => x !== id && known.has(x))
+    return saveAccountLayout({ ...layout, collapsedFolders: fold ? [...rest, id] : rest })
+  }
+
   const renderAccount = (id: number) => {
     const a: Account = byId.get(id)!
     const list = byAccount.get(a.id) ?? []
+    const visible = list.filter((f) => f.selectable && (f.syncEnabled || f.role === 'inbox'))
     const open = !layout.collapsedAccounts?.includes(a.id)
     const problem = a.status === 'error' || a.status === 'auth_error'
     return (
@@ -82,35 +91,55 @@ export function Sidebar({ onNavigate, onLogout }: { onNavigate?: () => void; onL
           </button>
         </div>
         {open &&
-          list
-            .filter((f) => f.selectable && (f.syncEnabled || f.role === 'inbox'))
-            .map((f) => (
-              <div key={f.id} className="nav-folder-row">
-                <a
-                  href={href('folder/' + f.id)}
-                  className={'nav-item folder' + (cur === 'folder/' + f.id ? ' active' : '')}
-                  style={{ paddingLeft: 28 + folderDepth(f) * 12 }}
-                  onClick={onNavigate}
-                  title={f.name}
-                >
-                  <Icon name={roleIcon[f.role] ?? 'folder'} size={16} />
-                  <span className="nav-label">{folderLabel(f)}</span>
-                  {f.unread > 0 && f.role !== 'sent' && f.role !== 'trash' && f.role !== 'drafts' && <span className="badge subtle">{f.unread}</span>}
-                </a>
-                {!f.role && (
-                  <span className="nav-folder-actions">
-                    {f.delimiter && (
-                      <button className="icon-btn small" onClick={() => setNewFolder({ account: a, parentId: f.id })} title={t('folder.new')} aria-label={t('folder.new')}>
-                        <Icon name="plus" size={14} />
-                      </button>
-                    )}
-                    <button className="icon-btn small" onClick={() => void deleteFolder(f)} title={t('folder.delete')} aria-label={t('folder.delete')}>
-                      <Icon name="trash" size={14} />
+          visible
+            .filter((f) => !visible.some((p) => collapsedFolders.has(p.id) && isSubfolder(f, p)))
+            .map((f) => {
+              const children = visible.filter((c) => isSubfolder(c, f))
+              const folded = children.length > 0 && collapsedFolders.has(f.id)
+              const ownUnread = f.role === 'sent' || f.role === 'trash' || f.role === 'drafts' ? 0 : f.unread
+              // A folded folder also counts the unread messages of the subfolders it hides.
+              const unread = ownUnread + (folded ? children.reduce((n, c) => n + c.unread, 0) : 0)
+              const depth = folderDepth(f)
+              return (
+                <div key={f.id} className="nav-folder-row">
+                  <a
+                    href={href('folder/' + f.id)}
+                    className={'nav-item folder' + (cur === 'folder/' + f.id ? ' active' : '')}
+                    style={{ paddingLeft: 28 + depth * 12 }}
+                    onClick={onNavigate}
+                    title={f.name}
+                  >
+                    <Icon name={roleIcon[f.role] ?? 'folder'} size={16} />
+                    <span className="nav-label">{folderLabel(f)}</span>
+                    {unread > 0 && <span className="badge subtle">{unread}</span>}
+                  </a>
+                  {children.length > 0 && (
+                    <button
+                      className="nav-folder-toggle"
+                      style={{ left: 9 + depth * 12 }}
+                      onClick={() => void toggleFolder(f.id, !folded)}
+                      aria-expanded={!folded}
+                      title={t(folded ? 'folder.expand' : 'folder.collapse')}
+                      aria-label={t(folded ? 'folder.expand' : 'folder.collapse')}
+                    >
+                      <Icon name="chevron" size={12} className={folded ? 'closed' : ''} />
                     </button>
-                  </span>
-                )}
-              </div>
-            ))}
+                  )}
+                  {!f.role && (
+                    <span className="nav-folder-actions">
+                      {f.delimiter && (
+                        <button className="icon-btn small" onClick={() => setNewFolder({ account: a, parentId: f.id })} title={t('folder.new')} aria-label={t('folder.new')}>
+                          <Icon name="plus" size={14} />
+                        </button>
+                      )}
+                      <button className="icon-btn small" onClick={() => void deleteFolder(f)} title={t('folder.delete')} aria-label={t('folder.delete')}>
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )
+            })}
       </div>
     )
   }

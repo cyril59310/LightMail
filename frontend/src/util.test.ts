@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Account, Endpoint } from './types'
-import { accountLayout, escapeHTML, fromZonedInput, hasServerPreset, isEmail, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, schedulePresets, serverPresets, toZonedInput } from './util'
+import type { Account, Endpoint, Folder } from './types'
+import { accountLayout, escapeHTML, fromZonedInput, hasServerPreset, isEmail, isSubfolder, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, schedulePresets, serverPresets, toZonedInput } from './util'
 
 describe('server presets', () => {
   const imap: Endpoint = { host: 'imap.x.fr', port: 993, security: 'tls' }
@@ -45,6 +45,12 @@ describe('account layout', () => {
     const l = accountLayout(raw, accounts)
     expect(l.collapsedAccounts).toEqual([2])
     expect(moveAccount(l, 2, null).collapsedAccounts).toEqual([2])
+  })
+
+  it('keeps the collapsed state of folders', () => {
+    const l = accountLayout(JSON.stringify({ collapsedFolders: [7, 'x', 9] }), accounts)
+    expect(l.collapsedFolders).toEqual([7, 9])
+    expect(moveAccount(l, 1, null).collapsedFolders).toEqual([7, 9])
   })
 
   it('moves accounts within and across categories', () => {
@@ -140,5 +146,19 @@ describe('send later presets', () => {
   it('skips Monday when it is tomorrow, and crosses month ends', () => {
     expect(presets('2026-11-29T10:00')).toEqual({ tomorrowMorning: '2026-11-30T08:00', tomorrowAfternoon: '2026-11-30T13:00' })
     expect(presets('2026-12-31T10:00').tomorrowMorning).toBe('2027-01-01T08:00')
+  })
+})
+
+describe('subfolders', () => {
+  const folder = (name: string, extra: Partial<Folder> = {}): Folder =>
+    ({ id: 0, accountId: 1, name, delimiter: '/', role: '', selectable: true, subscribed: true, syncEnabled: true, total: 0, backfillDone: true, lastSyncAt: 0, unread: 0, local: 0, ...extra }) as Folder
+
+  it('finds folders below another one', () => {
+    expect(isSubfolder(folder('Pro/Clients'), folder('Pro'))).toBe(true)
+    expect(isSubfolder(folder('Pro/Clients/2026'), folder('Pro'))).toBe(true)
+    expect(isSubfolder(folder('Projets'), folder('Pro'))).toBe(false)
+    expect(isSubfolder(folder('Pro'), folder('Pro'))).toBe(false)
+    expect(isSubfolder(folder('Pro/Clients', { accountId: 2 }), folder('Pro'))).toBe(false)
+    expect(isSubfolder(folder('INBOX/Sent', { role: 'sent' }), folder('INBOX', { role: 'inbox' }))).toBe(false)
   })
 })

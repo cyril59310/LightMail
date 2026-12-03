@@ -446,6 +446,8 @@ const en: Dict = {
   'acct.color': 'Colour',
   'acct.folders': 'Synchronised folders',
   'folder.new': 'New folder',
+  'folder.expand': 'Expand folder',
+  'folder.collapse': 'Collapse folder',
   'folder.newIn': 'New folder in {account}',
   'folder.name': 'Folder name',
   'folder.parent': 'Location',

@@ -163,7 +163,13 @@ export function accountLayout(raw: string | undefined, accounts: Account[]): Acc
   const groups = (Array.isArray(stored?.groups) ? stored.groups : []).map((g) => ({ ...g, accounts: take(g.accounts) }))
   const ids = new Set(accounts.map((a) => a.id))
   const collapsedAccounts = Array.isArray(stored?.collapsedAccounts) ? stored.collapsedAccounts.filter((id) => ids.has(id)) : []
-  return { ungrouped: [...ungrouped, ...accounts.filter((a) => left.has(a.id)).map((a) => a.id)], groups, ...(collapsedAccounts.length ? { collapsedAccounts } : {}) }
+  const collapsedFolders = Array.isArray(stored?.collapsedFolders) ? stored.collapsedFolders.filter((id) => typeof id === 'number') : []
+  return {
+    ungrouped: [...ungrouped, ...accounts.filter((a) => left.has(a.id)).map((a) => a.id)],
+    groups,
+    ...(collapsedAccounts.length ? { collapsedAccounts } : {}),
+    ...(collapsedFolders.length ? { collapsedFolders } : {}),
+  }
 }
 
 /** Accounts in display order, ignoring the categories. */
@@ -210,6 +216,11 @@ export function folderLabel(f: Folder): string {
   if (f.role === 'inbox') return t('role.inbox')
   const leaf = f.delimiter ? f.name.split(f.delimiter).pop() : f.name
   return leaf || f.name
+}
+
+/** Whether a folder sits below another one of the same account (role folders always stay at the top level). */
+export function isSubfolder(child: Folder, parent: Folder): boolean {
+  return !child.role && child.accountId === parent.accountId && !!parent.delimiter && child.name.startsWith(parent.name + parent.delimiter)
 }
 
 export function folderDepth(f: Folder): number {

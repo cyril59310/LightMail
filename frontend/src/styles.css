@@ -677,6 +677,32 @@ input[type='checkbox'] {
 .nav-category .icon.closed {
   transform: rotate(-90deg);
 }
+.nav-folder-toggle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.nav-folder-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-folder-toggle .icon {
+  transition: transform 0.12s;
+}
+.nav-folder-toggle .icon.closed {
+  transform: rotate(-90deg);
+}
 .nav-footer {
   margin-top: auto;
   padding-top: 12px;

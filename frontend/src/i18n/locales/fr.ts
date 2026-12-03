@@ -458,6 +458,8 @@ const fr = {
   'acct.color': 'Couleur',
   'acct.folders': 'Dossiers synchronisés',
   'folder.new': 'Nouveau dossier',
+  'folder.expand': 'Déplier le dossier',
+  'folder.collapse': 'Replier le dossier',
   'folder.newIn': 'Nouveau dossier dans {account}',
   'folder.name': 'Nom du dossier',
   'folder.parent': 'Emplacement',
