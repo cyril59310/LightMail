@@ -3,7 +3,7 @@ import { ApiError, api } from '../api'
 import { hasKey, t } from '../i18n'
 import { navigate } from '../router'
 import { getState, loadAccounts, loadFolders, saveSettings, toast, useStore } from '../store'
-import type { Account, Endpoint, Provider, ServerPreset } from '../types'
+import type { Account, Discovery, Endpoint, Provider, ServerPreset } from '../types'
 import { hasServerPreset, serverPresets } from '../util'
 import { confirmDialog } from './Dialogs'
 import { Icon } from './Icons'
@@ -57,7 +57,42 @@ export function AccountWizard() {
   const [provider, setProvider] = useState<Provider | null>(null)
   const [forcePassword, setForcePassword] = useState(false)
   const [preset, setPreset] = useState<ServerPreset | null>(null)
+  const [email, setEmail] = useState('')
+  const [discovery, setDiscovery] = useState<Discovery | null>(null)
+  const [discovering, setDiscovering] = useState(false)
+  const [discoverError, setDiscoverError] = useState('')
   const presets = serverPresets(useStore((s) => s.settings.serverPresets))
+
+  const choose = (p: Provider, ps: ServerPreset | null = null) => {
+    setDiscovery(null)
+    setPreset(ps)
+    setProvider(p)
+    setForcePassword(false)
+  }
+
+  // Thunderbird-style: the address comes first and the server looks up
+  // the settings (provider list, autoconfig, ISPDB, MX, SRV, probing).
+  const discover = async (e: FormEvent) => {
+    e.preventDefault()
+    setDiscovering(true)
+    setDiscoverError('')
+    try {
+      const r = await api.get<Discovery>('/providers/discover?email=' + encodeURIComponent(email.trim()))
+      setPreset(null)
+      setDiscovery(r)
+      setProvider(r.provider)
+      setForcePassword(false)
+    } catch (err) {
+      setDiscoverError(err instanceof ApiError ? err.message : t('err.network'))
+    } finally {
+      setDiscovering(false)
+    }
+  }
+
+  const back = () => {
+    setProvider(null)
+    setDiscovery(null)
+  }
 
   useEffect(() => {
     api.get<{ items: Provider[] }>('/providers').then((r) => setProviders(r.items)).catch(() => {})
@@ -78,13 +113,26 @@ export function AccountWizard() {
     return (
       <div className="page">
         <h1>{t('wiz.title')}</h1>
+        <form className="card form discover-form" onSubmit={discover}>
+          <p className="muted small">{t('wiz.discoverHint')}</p>
+          <label>
+            {t('wiz.email')}
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="off" maxLength={320} disabled={discovering} />
+          </label>
+          {discoverError && <p className="notice error small">{discoverError}</p>}
+          <div className="row gap">
+            <button className="btn primary" disabled={discovering || !email.includes('@')}>
+              {discovering ? t('wiz.discovering') : t('wiz.continue')}
+            </button>
+          </div>
+        </form>
         {custom && presets.length > 0 && (
           <>
             <p className="muted">{t('wiz.presets')}</p>
             <div className="provider-grid preset-grid">
               {presets.map((p) => (
                 <div key={p.id} className="preset">
-                  <button className="provider-tile" title={`${p.imap.host} · ${p.smtp.host}`} onClick={() => { setPreset(p); setProvider(custom); setForcePassword(false) }}>
+                  <button className="provider-tile" title={`${p.imap.host} · ${p.smtp.host}`} onClick={() => choose(custom, p)}>
                     <span className="provider-logo p-custom" aria-hidden="true">@</span>
                     <span className="nav-label">{p.name}</span>
                   </button>
@@ -99,7 +147,7 @@ export function AccountWizard() {
         <p className="muted">{t('wiz.choose')}</p>
         <div className="provider-grid">
           {list.map((p) => (
-            <button key={p.id} className="provider-tile" onClick={() => { setPreset(null); setProvider(p); setForcePassword(false) }}>
+            <button key={p.id} className="provider-tile" onClick={() => choose(p)}>
               <span className={'provider-logo p-' + p.id} aria-hidden="true">{p.id === 'custom' ? '@' : p.name[0]}</span>
               <span>{p.id === 'custom' ? t('wiz.other') : p.name}</span>
               {p.authMethods.includes('oauth2') && <span className="tag">OAuth2</span>}
@@ -114,16 +162,17 @@ export function AccountWizard() {
   const passwordAllowed = provider.authMethods.includes('password')
   return (
     <div className="page narrow">
-      <button className="link" onClick={() => setProvider(null)}>
-        <Icon name="back" size={14} /> {t('wiz.back')}
+      <button className="link" onClick={back}>
+        <Icon name="back" size={14} /> {discovery ? t('wiz.changeEmail') : t('wiz.back')}
       </button>
-      <h1>{preset ? preset.name : provider.id === 'custom' ? t('wiz.other') : provider.name}</h1>
+      <h1>{preset ? preset.name : provider.id === 'custom' ? (discovery ? email.trim() : t('wiz.other')) : provider.name}</h1>
+      {discovery && <DiscoveryNotice d={discovery} email={email} />}
       {oauth && !forcePassword && (
         <div className="card">
           {provider.oauthConfigured ? (
             <>
               <p>{t('wiz.oauthHint', { name: provider.name })}</p>
-              <button className="btn primary" onClick={() => void startOAuth(provider.id)}>
+              <button className="btn primary" onClick={() => void startOAuth(provider.id, undefined, discovery ? email.trim() : undefined)}>
                 {t('wiz.oauthButton', { name: provider.name })}
               </button>
             </>
@@ -141,20 +190,43 @@ export function AccountWizard() {
           )}
         </div>
       )}
-      {(!oauth || forcePassword) && passwordAllowed && <PasswordForm provider={provider} preset={preset} />}
+      {(!oauth || forcePassword) && passwordAllowed && (
+        <PasswordForm provider={provider} preset={preset} discovery={discovery} initialEmail={discovery ? email.trim() : ''} />
+      )}
     </div>
   )
 }
 
-function PasswordForm({ provider, preset }: { provider: Provider; preset: ServerPreset | null }) {
-  const [email, setEmail] = useState('')
+function DiscoveryNotice({ d, email }: { d: Discovery; email: string }) {
+  if (!d.found) return <p className="notice warn small">{t('wiz.notFound', { domain: email.split('@').pop() ?? '' })}</p>
+  const sec = (e: Endpoint) => `${e.host}:${e.port} · ${e.security === 'tls' ? t('wiz.tls') : t('wiz.starttls')}`
+  const source = d.source && hasKey('wiz.src.' + d.source) ? t(('wiz.src.' + d.source) as never) : ''
+  return (
+    <div className="notice info small discovery">
+      <p>
+        <Icon name="check" size={15} /> {t('wiz.found', { source })}
+      </p>
+      <p>
+        {t('wiz.imap')} : {sec(d.imap)}
+        <br />
+        {t('wiz.smtp')} : {sec(d.smtp)}
+      </p>
+      {d.incomplete && <p>{t('wiz.incomplete')}</p>}
+    </div>
+  )
+}
+
+function PasswordForm({ provider, preset, discovery, initialEmail }: { provider: Provider; preset: ServerPreset | null; discovery: Discovery | null; initialEmail: string }) {
+  const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [senderName, setSenderName] = useState('')
-  const [username, setUsername] = useState('')
-  const [imap, setImap] = useState<Endpoint>(preset?.imap ?? provider.imap)
-  const [smtp, setSmtp] = useState<Endpoint>(preset?.smtp ?? provider.smtp)
+  const [username, setUsername] = useState(discovery && discovery.username !== initialEmail ? discovery.username : '')
+  const [imap, setImap] = useState<Endpoint>(discovery?.imap ?? preset?.imap ?? provider.imap)
+  const [smtp, setSmtp] = useState<Endpoint>(discovery?.smtp ?? preset?.smtp ?? provider.smtp)
   const [ca, setCa] = useState(preset?.tlsCaPem ?? '')
-  const [advanced, setAdvanced] = useState(!preset && (provider.id === 'custom' || provider.id === 'proton'))
+  const [advanced, setAdvanced] = useState(
+    discovery ? !discovery.found || discovery.incomplete || provider.id === 'proton' : !preset && (provider.id === 'custom' || provider.id === 'proton'),
+  )
   const [savePreset, setSavePreset] = useState(false)
   const [presetName, setPresetName] = useState('')
   const presets = serverPresets(useStore((s) => s.settings.serverPresets))
@@ -165,7 +237,7 @@ function PasswordForm({ provider, preset }: { provider: Provider; preset: Server
   const [allowSmtpError, setAllowSmtpError] = useState(false)
 
   // Suggest imap./smtp.<domain> for custom servers until the user edits them.
-  const [hostsEdited, setHostsEdited] = useState(!!preset)
+  const [hostsEdited, setHostsEdited] = useState(!!preset || !!discovery?.found)
   useEffect(() => {
     if (provider.id !== 'custom' || hostsEdited) return
     const domain = email.split('@')[1]
@@ -225,7 +297,7 @@ function PasswordForm({ provider, preset }: { provider: Provider; preset: Server
       </label>
       <label>
         {provider.passwordHint ? t('wiz.appPassword') : t('wiz.password')}
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" maxLength={1024} />
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus={!!initialEmail} autoComplete="new-password" maxLength={1024} />
       </label>
       <label>
         {t('wiz.displayName')}

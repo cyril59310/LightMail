@@ -1625,6 +1625,23 @@ legend {
   color: var(--muted);
   padding: 0 4px;
 }
+.discover-form {
+  max-width: 520px;
+}
+.discover-form p.muted {
+  margin: 0;
+}
+.notice.discovery {
+  margin: 0 0 14px;
+}
+.notice.discovery p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.notice.discovery svg {
+  vertical-align: -3px;
+  color: var(--ok);
+}
 .provider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"lightmail/internal/accounts"
+	"lightmail/internal/autoconfig"
 	"lightmail/internal/auth"
 	"lightmail/internal/blobs"
 	"lightmail/internal/config"
@@ -39,6 +40,8 @@ type Server struct {
 	KR       *crypto.Keyring
 	Auth     *auth.Manager
 	Accounts *accounts.Service
+	// Discovery finds IMAP/SMTP settings from an email address.
+	Discovery *autoconfig.Discoverer
 	OAuth    *oauth.Manager
 	Engine   *syncer.Engine
 	Outbox   *outbox.Service
@@ -96,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 
 	priv("GET /api/v1/providers", s.listProviders)
 	priv("GET /api/v1/providers/detect", s.detectProvider)
+	priv("GET /api/v1/providers/discover", s.discoverProvider)
 	priv("GET /api/v1/accounts", s.listAccounts)
 	priv("POST /api/v1/accounts", s.createAccount)
 	priv("POST /api/v1/accounts/test", s.testAccount)

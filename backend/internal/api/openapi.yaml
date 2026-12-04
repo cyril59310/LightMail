@@ -316,6 +316,27 @@ paths:
       summary: Guess provider from an email address
       parameters: [{ name: email, in: query, schema: { type: string } }]
       responses: { "200": { description: OK } }
+  /providers/discover:
+    get:
+      summary: Find IMAP/SMTP settings from an email address (provider list, domain autoconfig, Thunderbird ISPDB, MX, SRV, probing)
+      parameters: [{ name: email, in: query, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Settings found (found=true) or defaults to complete manually (found=false)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  found: { type: boolean }
+                  source: { type: string, enum: [registry, isp, ispdb, mx, srv, guess] }
+                  incomplete: { type: boolean, description: No SMTP server found; smtp holds a default }
+                  provider: { type: object }
+                  imap: { $ref: "#/components/schemas/Endpoint" }
+                  smtp: { $ref: "#/components/schemas/Endpoint" }
+                  username: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /accounts:
     get:
       summary: List accounts

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"lightmail/internal/accounts"
+	"lightmail/internal/autoconfig"
 	"lightmail/internal/mailauth"
 	"lightmail/internal/mime"
 	"lightmail/internal/oauth"
@@ -83,6 +84,50 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 func (s *Server) detectProvider(w http.ResponseWriter, r *http.Request) {
 	p := providers.Detect(r.URL.Query().Get("email"))
 	writeJSON(w, http.StatusOK, providerDTO{p, s.OAuth.Configured(p.ID)})
+}
+
+type discoveryDTO struct {
+	// Found is false when nothing was found: the endpoints are then defaults.
+	Found      bool        `json:"found"`
+	Source     string      `json:"source,omitempty"`
+	Incomplete bool        `json:"incomplete"`
+	Provider   providerDTO `json:"provider"`
+	IMAP       endpointDTO `json:"imap"`
+	SMTP       endpointDTO `json:"smtp"`
+	Username   string      `json:"username"`
+}
+
+// discoverProvider finds the server settings of an address like
+// Thunderbird does (registry, autoconfig, ISPDB, MX, SRV, probing).
+func (s *Server) discoverProvider(w http.ResponseWriter, r *http.Request) {
+	email := strings.TrimSpace(r.URL.Query().Get("email"))
+	d := s.Discovery
+	if d == nil {
+		d = &autoconfig.Discoverer{Policy: s.Accounts.Policy}
+	}
+	res, err := d.Discover(r.Context(), email)
+	switch {
+	case errors.Is(err, autoconfig.ErrInvalidEmail):
+		badRequest(w, "email address is invalid")
+		return
+	case errors.Is(err, autoconfig.ErrBusy):
+		writeError(w, http.StatusTooManyRequests, "busy", err.Error())
+		return
+	case err != nil:
+		if r.Context().Err() != nil {
+			return // client went away
+		}
+		p := providers.Get("custom")
+		writeJSON(w, http.StatusOK, discoveryDTO{
+			Provider: providerDTO{p, false}, IMAP: endpointDTO(p.IMAP), SMTP: endpointDTO(p.SMTP), Username: email,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, discoveryDTO{
+		Found: true, Source: res.Source, Incomplete: res.Incomplete,
+		Provider: providerDTO{res.Provider, s.OAuth.Configured(res.Provider.ID)},
+		IMAP:     endpointDTO(res.IMAP), SMTP: endpointDTO(res.SMTP), Username: res.Username,
+	})
 }
 
 func (s *Server) listAccounts(w http.ResponseWriter, r *http.Request) {

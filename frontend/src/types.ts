@@ -89,6 +89,17 @@ export interface Provider {
   oauthConfigured: boolean
 }
 
+/** Result of GET /providers/discover (settings found from an email address). */
+export interface Discovery {
+  found: boolean
+  source?: 'registry' | 'isp' | 'ispdb' | 'mx' | 'srv' | 'guess'
+  incomplete: boolean
+  provider: Provider
+  imap: Endpoint
+  smtp: Endpoint
+  username: string
+}
+
 export interface Folder {
   id: number
   accountId: number

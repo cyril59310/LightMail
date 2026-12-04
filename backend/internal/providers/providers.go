@@ -34,9 +34,12 @@ type OAuthSpec struct {
 }
 
 type Provider struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	Domains     []string   `json:"domains,omitempty"`
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Domains []string `json:"domains,omitempty"`
+	// MXDomains: suffixes of the MX hosts of domains whose mail the provider
+	// hosts (custom domains on Google Workspace, Microsoft 365...).
+	MXDomains   []string   `json:"-"`
 	IMAP        Endpoint   `json:"imap"`
 	SMTP        Endpoint   `json:"smtp"`
 	AuthMethods []string   `json:"authMethods"`
@@ -57,6 +60,7 @@ var registry = []*Provider{
 	{
 		ID: "google", Name: "Gmail / Google Workspace",
 		Domains:       []string{"gmail.com", "googlemail.com"},
+		MXDomains:     []string{"google.com", "googlemail.com"},
 		IMAP:          Endpoint{"imap.gmail.com", 993, SecurityTLS},
 		SMTP:          Endpoint{"smtp.gmail.com", 465, SecurityTLS},
 		AuthMethods:   []string{AuthOAuth2, AuthPassword},
@@ -76,6 +80,7 @@ var registry = []*Provider{
 	{
 		ID: "microsoft", Name: "Outlook.com / Microsoft 365",
 		Domains:       []string{"outlook.com", "outlook.fr", "hotmail.com", "hotmail.fr", "live.com", "live.fr", "msn.com"},
+		MXDomains:     []string{"outlook.com"},
 		IMAP:          Endpoint{"outlook.office365.com", 993, SecurityTLS},
 		SMTP:          Endpoint{"smtp.office365.com", 587, SecuritySTARTTLS},
 		AuthMethods:   []string{AuthOAuth2},
@@ -96,6 +101,7 @@ var registry = []*Provider{
 	{
 		ID: "yahoo", Name: "Yahoo Mail",
 		Domains:      []string{"yahoo.com", "yahoo.fr", "ymail.com"},
+		MXDomains:    []string{"yahoodns.net"},
 		IMAP:         Endpoint{"imap.mail.yahoo.com", 993, SecurityTLS},
 		SMTP:         Endpoint{"smtp.mail.yahoo.com", 465, SecurityTLS},
 		AuthMethods:  []string{AuthPassword},
@@ -105,6 +111,7 @@ var registry = []*Provider{
 	{
 		ID: "icloud", Name: "iCloud Mail",
 		Domains:      []string{"icloud.com", "me.com", "mac.com"},
+		MXDomains:    []string{"icloud.com"},
 		IMAP:         Endpoint{"imap.mail.me.com", 993, SecurityTLS},
 		SMTP:         Endpoint{"smtp.mail.me.com", 587, SecuritySTARTTLS},
 		AuthMethods:  []string{AuthPassword},
@@ -114,6 +121,7 @@ var registry = []*Provider{
 	{
 		ID: "zoho", Name: "Zoho Mail",
 		Domains:      []string{"zoho.com", "zohomail.com"},
+		MXDomains:    []string{"zoho.com", "zoho.eu", "zohomail.com"},
 		IMAP:         Endpoint{"imap.zoho.com", 993, SecurityTLS},
 		SMTP:         Endpoint{"smtp.zoho.com", 465, SecurityTLS},
 		AuthMethods:  []string{AuthPassword},
@@ -123,6 +131,7 @@ var registry = []*Provider{
 	{
 		ID: "fastmail", Name: "Fastmail",
 		Domains:      []string{"fastmail.com", "fastmail.fm"},
+		MXDomains:    []string{"messagingengine.com"},
 		IMAP:         Endpoint{"imap.fastmail.com", 993, SecurityTLS},
 		SMTP:         Endpoint{"smtp.fastmail.com", 465, SecurityTLS},
 		AuthMethods:  []string{AuthPassword},
@@ -153,6 +162,7 @@ var registry = []*Provider{
 	{
 		ID: "proton", Name: "Proton Mail (via Proton Mail Bridge)",
 		Domains:      []string{"proton.me", "protonmail.com", "pm.me"},
+		MXDomains:    []string{"protonmail.ch"},
 		IMAP:         Endpoint{"127.0.0.1", 1143, SecuritySTARTTLS},
 		SMTP:         Endpoint{"127.0.0.1", 1025, SecuritySTARTTLS},
 		AuthMethods:  []string{AuthPassword},
@@ -195,6 +205,30 @@ func Detect(email string) *Provider {
 		}
 	}
 	return Get("custom")
+}
+
+// DetectMX returns the provider hosting the mail of a domain whose MX host
+// is mxHost, or nil.
+func DetectMX(mxHost string) *Provider {
+	mxHost = strings.ToLower(strings.TrimSuffix(mxHost, "."))
+	for _, p := range registry {
+		for _, d := range p.MXDomains {
+			if mxHost == d || strings.HasSuffix(mxHost, "."+d) {
+				return p
+			}
+		}
+	}
+	return nil
+}
+
+// ByIMAPHost returns the registered provider using this IMAP server, or nil.
+func ByIMAPHost(host string) *Provider {
+	for _, p := range registry {
+		if p.ID != "custom" && strings.EqualFold(p.IMAP.Host, host) {
+			return p
+		}
+	}
+	return nil
 }
 
 // SupportsAuth reports whether the provider accepts the method.
