@@ -33,7 +33,7 @@ RUN VERSION="${VERSION:-$(cat /src/VERSION)}" \
  && mkdir -p /out/data
 
 # ---- 3. runtime: distroless static (CA certificates, tzdata, no shell) ---
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 LABEL org.opencontainers.image.title="LightMail" \
       org.opencontainers.image.description="Lightweight self-hosted multi-account mail client" \
       org.opencontainers.image.source="https://example.invalid/lightmail"
