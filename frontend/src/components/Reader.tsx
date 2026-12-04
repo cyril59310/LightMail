@@ -14,7 +14,7 @@ import { LabelChips, LabelMenu } from './Labels'
 
 interface Props {
   messageId: number
-  onAct: (action: Action, ids: number[], folderId?: number) => Promise<void>
+  onAct: (action: Action, ids: number[], folderId?: number) => Promise<boolean>
   onClose: () => void
   onOpenMessage: (id: number) => void
 }
@@ -152,7 +152,10 @@ export function Reader({ messageId, onAct, onClose, onOpenMessage }: Props) {
               messages={[m]}
               onApply={(l, add) => {
                 setDetail((d) => (d ? { ...d, message: withLabel(d.message, l, add) } : d))
-                void onAct(add ? 'label' : 'unlabel', [m.id], l.id)
+                // Undo the optimistic change if the server refused it (e.g. Outlook).
+                void onAct(add ? 'label' : 'unlabel', [m.id], l.id).then((ok) => {
+                  if (!ok) setDetail((d) => (d && d.message.id === m.id ? { ...d, message: withLabel(d.message, l, !add) } : d))
+                })
               }}
               onClose={closeLabels}
             />

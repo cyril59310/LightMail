@@ -574,11 +574,23 @@ func (s *Server) messageActions(w http.ResponseWriter, r *http.Request) {
 	} else {
 		res = s.Engine.Apply(ctx, u.ID, msgs, req.Action, req.FolderID)
 	}
-	status := http.StatusOK
-	if len(res.OK) == 0 {
-		status = http.StatusBadGateway
+	if len(res.OK) > 0 {
+		writeJSON(w, http.StatusOK, res)
+		return
 	}
-	writeJSON(w, status, res)
+	// Everything failed: add the usual error object so clients show the cause.
+	status, code, msg := http.StatusBadGateway, "mail_server", "mail server error"
+	if res.Code == syncer.CodeLabelsUnsupported {
+		status, code = http.StatusUnprocessableEntity, res.Code
+	}
+	for _, e := range res.Failed {
+		msg = e
+		break
+	}
+	writeJSON(w, status, struct {
+		*syncer.ActionResult
+		Error apiError `json:"error"`
+	}{res, apiError{Code: code, Message: msg}})
 }
 
 // deleteAllMessages deletes every message of a view without the client listing

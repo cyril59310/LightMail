@@ -154,10 +154,16 @@ const (
 	ActForwarded = "forwarded"
 )
 
+// CodeLabelsUnsupported: the server cannot store labels (IMAP keywords),
+// e.g. Outlook / Microsoft 365.
+const CodeLabelsUnsupported = "labels_unsupported"
+
 // ActionResult reports per-message outcomes.
 type ActionResult struct {
 	OK     []int64          `json:"ok"`
 	Failed map[int64]string `json:"failed,omitempty"`
+	// Code identifies a known cause of failure (CodeLabelsUnsupported).
+	Code string `json:"code,omitempty"`
 }
 
 // Apply performs an action on messages (grouped by folder) on the server
@@ -232,6 +238,9 @@ func (e *Engine) perFolder(ctx context.Context, userID int64, msgs []*store.Mess
 		for _, m := range g.msgs {
 			if err != nil {
 				res.Failed[m.ID] = imapx.Describe(err)
+				if errors.Is(err, imapx.ErrKeywordsUnsupported) {
+					res.Code = CodeLabelsUnsupported
+				}
 			} else {
 				res.OK = append(res.OK, m.ID)
 			}

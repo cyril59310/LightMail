@@ -306,6 +306,7 @@ const en: Dict = {
   'label.new': 'Create',
   'label.name': 'Label name',
   'label.color': 'Color',
+  'label.unsupported': 'This mail server cannot store labels (this is the case of Outlook / Microsoft 365). They remain available for your other accounts.',
   'label.customColor': 'Other color',
   'label.edit': 'Edit label',
   'label.delete': 'Delete label',

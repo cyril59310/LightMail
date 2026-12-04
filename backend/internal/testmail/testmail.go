@@ -81,6 +81,9 @@ type IMAPServer struct {
 	Total    atomic.Int64 // connections accepted
 	Down     atomic.Bool  // refuse new connections
 	BadLogin atomic.Bool  // reject every login
+	// NoKeywords makes mailboxes refuse new keywords (no \* in
+	// PERMANENTFLAGS), like Outlook / Microsoft 365.
+	NoKeywords atomic.Bool
 }
 
 // StartIMAP starts an IMAPS server (implicit TLS) on 127.0.0.1.
@@ -185,6 +188,15 @@ func (s *imapSession) Login(username, password string) error {
 		return imapserver.ErrAuthFailed
 	}
 	return s.Session.Login(username, password)
+}
+
+func (s *imapSession) Select(mailbox string, options *imap.SelectOptions) (*imap.SelectData, error) {
+	data, err := s.Session.Select(mailbox, options)
+	if err == nil && s.srv.NoKeywords.Load() {
+		// What Exchange Online announces.
+		data.PermanentFlags = []imap.Flag{imap.FlagSeen, imap.FlagAnswered, imap.FlagFlagged, imap.FlagDeleted, imap.FlagDraft, imap.FlagMDNSent}
+	}
+	return data, err
 }
 
 func (s *imapSession) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string) error {

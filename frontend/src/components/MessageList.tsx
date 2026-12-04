@@ -46,7 +46,8 @@ function specURL(spec: ListSpec, limit: number, cursor: string, filters: { unrea
 export interface ListHandle {
   items: Message[]
   selectNext: (dir: 1 | -1) => void
-  act: (action: Action, ids?: number[], folderId?: number) => Promise<void>
+  /** Resolves to true when the action succeeded on every message. */
+  act: (action: Action, ids?: number[], folderId?: number) => Promise<boolean>
 }
 
 interface Props {
@@ -154,13 +155,13 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
   }
 
   /** targetId: destination folder of "move", label of "label" and "unlabel". */
-  const act = async (action: Action, ids?: number[], targetId?: number) => {
+  const act = async (action: Action, ids?: number[], targetId?: number): Promise<boolean> => {
     const targetIds = ids ?? [...checked]
     const targets = items.filter((m) => targetIds.includes(m.id))
-    if (!targets.length) return
+    if (!targets.length) return false
     // Ask for confirmation first, so messages stay visible until the user confirms.
     const resolved = await confirmAction(targets, action)
-    if (!resolved) return
+    if (!resolved) return false
     action = resolved
     const before = items
     const op = optimisticPatch(action)
@@ -186,12 +187,13 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
     if (ok.length < targets.length) {
       setItems(before) // revert on failure
       if (ok.length) change(ok)
-      return
+      return false
     }
     if (removing) {
       setChecked(new Set())
       if (selectedId && targetIds.includes(selectedId)) onSelect(nextSel)
     }
+    return true
   }
 
   const selectNext = (dir: 1 | -1) => {

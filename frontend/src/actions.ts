@@ -18,6 +18,19 @@ function actionBody(ids: number[], action: Action, targetId?: number) {
 interface Result {
   ok: number[]
   failed?: Record<string, string>
+  /** Known cause of the failures, e.g. "labels_unsupported" (Outlook). */
+  code?: string
+}
+
+/** Message shown when an action failed (all or part of the messages). */
+function failureMessage(code: string | undefined, err: string): string {
+  if (code === 'labels_unsupported') return t('label.unsupported')
+  return t('act.failed', { err })
+}
+
+function toastError(e: unknown) {
+  const err = e instanceof ApiError ? e.message : String(e)
+  toast(failureMessage(e instanceof ApiError ? e.code : undefined, err), 'error')
 }
 
 /**
@@ -50,14 +63,13 @@ export async function runAction(msgs: Message[], action: Action, folderId?: numb
   try {
     const r = await api.post<Result>('/messages/actions', actionBody(msgs.map((m) => m.id), action, folderId))
     const failed = Object.values(r.failed ?? {})
-    if (failed.length) toast(t('act.failed', { err: failed[0] }), 'error')
+    if (failed.length) toast(failureMessage(r.code, failed[0]), 'error')
     void loadCounters().catch(() => {})
     void loadFolders().catch(() => {})
     if (!inPlaceActions.includes(action)) bumpLists()
     return r.ok
   } catch (e) {
-    const err = e instanceof ApiError ? e.message : String(e)
-    toast(t('act.failed', { err }), 'error')
+    toastError(e)
     return []
   }
 }
@@ -86,14 +98,18 @@ export function optimisticPatch(action: Action): Partial<Message> | 'remove' | n
   }
 }
 
-/** Action on messages that are not part of the visible list (e.g. thread). */
-export async function runActionIds(ids: number[], action: Action, folderId?: number) {
+/** Action on messages that are not part of the visible list (e.g. thread). Resolves to true when every message succeeded. */
+export async function runActionIds(ids: number[], action: Action, folderId?: number): Promise<boolean> {
   try {
-    await api.post<Result>('/messages/actions', actionBody(ids, action, folderId))
+    const r = await api.post<Result>('/messages/actions', actionBody(ids, action, folderId))
+    const failed = Object.values(r.failed ?? {})
+    if (failed.length) toast(failureMessage(r.code, failed[0]), 'error')
     bumpLists()
     void loadCounters().catch(() => {})
+    return failed.length === 0
   } catch (e) {
-    toast(t('act.failed', { err: e instanceof ApiError ? e.message : String(e) }), 'error')
+    toastError(e)
+    return false
   }
 }
 

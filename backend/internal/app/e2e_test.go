@@ -1207,3 +1207,34 @@ func TestLabelsOverHTTP(t *testing.T) {
 		t.Fatalf("keyword left on messages: %s", b)
 	}
 }
+
+// Outlook / Microsoft 365 refuse new IMAP keywords: putting a label fails
+// with an explicit error (not a bare 502) and nothing changes locally.
+func TestLabelOnServerWithoutKeywords(t *testing.T) {
+	e := startE2E(t)
+	e.imap.NoKeywords.Store(true)
+	c := e.client()
+	c.login("admin", adminPassword)
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Devis", "corps", time.Now()))
+	e.addAccount(c)
+	id := int64(e.waitInbox(c, 1)[0]["id"].(float64))
+
+	_, b := c.do("POST", "/api/v1/labels", map[string]string{"name": "Travail", "color": "#2563eb"})
+	label := decode[struct{ ID int64 }](t, b)
+	resp, b := c.do("POST", "/api/v1/messages/actions", map[string]any{"ids": []int64{id}, "action": "label", "labelId": label.ID})
+	if resp.StatusCode != 422 {
+		t.Fatalf("status %d, want 422: %s", resp.StatusCode, b)
+	}
+	got := decode[struct {
+		OK    []int64
+		Code  string
+		Error struct{ Code, Message string }
+	}](t, b)
+	if len(got.OK) != 0 || got.Code != "labels_unsupported" || got.Error.Code != "labels_unsupported" || got.Error.Message == "" {
+		t.Errorf("response: %s", b)
+	}
+	_, b = c.do("GET", fmt.Sprintf("/api/v1/messages?view=label&labelId=%d", label.ID), nil)
+	if items := decode[struct{ Items []map[string]any }](t, b).Items; len(items) != 0 {
+		t.Errorf("message labelled locally anyway: %v", items)
+	}
+}

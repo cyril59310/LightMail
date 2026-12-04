@@ -317,6 +317,7 @@ const fr = {
   'label.new': 'Créer',
   'label.name': 'Nom de l’étiquette',
   'label.color': 'Couleur',
+  'label.unsupported': "Ce serveur de messagerie ne permet pas d'enregistrer des étiquettes (c'est le cas d'Outlook / Microsoft 365). Elles restent disponibles pour vos autres comptes.",
   'label.customColor': 'Autre couleur',
   'label.edit': 'Modifier l’étiquette',
   'label.delete': 'Supprimer l’étiquette',
