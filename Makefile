@@ -1,5 +1,5 @@
 # LightMail — development and operations shortcuts.
-# Windows users: run from Git Bash or WSL.
+# Linux / Docker. Windows development without Docker: dev.cmd help (docs/DEVELOPMENT.md).
 
 VERSION ?= $(shell node -p "require('./frontend/package.json').version")
 IMAGE   ?= lightmail
@@ -8,7 +8,7 @@ PUBLISHED_IMAGE ?= ghcr.io/cyril59310/lightmail
 COMPOSE ?= docker compose
 
 .PHONY: help frontend backend build test test-race lint docker docker-multiarch release up update up-local down logs ps secrets \
-        backup verify-backup restore dev-mail dev clean
+        backup verify-backup restore clean
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -77,14 +77,6 @@ restore: ## make restore FILE=/data/backups/xxx.tar.gz (stops the server)
 	$(COMPOSE) stop lightmail
 	$(COMPOSE) run --rm --no-deps lightmail restore $(FILE)
 	$(COMPOSE) start lightmail
-
-dev-mail: ## Local IMAPS/SMTPS test servers with generated messages
-	cd backend && go run ./cmd/devmail -messages 2000 -accounts 2 -ca ../devmail-ca.pem -live 60s
-
-dev: ## Run the backend locally (frontend dev server: cd frontend && npm run dev)
-	cd backend && LIGHTMAIL_DATA_DIR=../data LIGHTMAIL_LOG_FORMAT=text \
-	  LIGHTMAIL_MASTER_KEY=$${LIGHTMAIL_MASTER_KEY:?export LIGHTMAIL_MASTER_KEY first} \
-	  LIGHTMAIL_PUBLIC_URL=http://localhost:5173 go run ./cmd/lightmail serve
 
 clean: ## Remove build outputs
 	rm -rf bin frontend/dist backend/internal/web/dist/assets backend/internal/web/dist/index.html backend/internal/web/dist/favicon.svg

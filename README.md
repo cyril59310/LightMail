@@ -42,6 +42,7 @@ Pour Gmail et Outlook en OAuth2, créez d'abord les applications OAuth : [docs/O
 
 | Sujet | Document |
 |---|---|
+| Développement sous Windows | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Installation, configuration, reverse proxy | [docs/INSTALL.md](docs/INSTALL.md) |
 | OAuth2 Google et Microsoft | [docs/OAUTH.md](docs/OAUTH.md) |
 | Comptes IMAP/SMTP, mots de passe d'application, Proton Bridge | [docs/CUSTOM_IMAP.md](docs/CUSTOM_IMAP.md) |
@@ -69,13 +70,18 @@ Synchronisation initiale de 100 000 en-têtes : **17,8 s** ; affichage d'une pag
 
 ## Développement
 
-```bash
-make dev-mail        # serveurs IMAPS/SMTPS locaux avec messages générés
-make dev             # backend (export LIGHTMAIL_MASTER_KEY=$(go run ./backend/cmd/lightmail gen-key))
-cd frontend && npm run dev   # interface sur http://localhost:5173 (proxy vers :8080)
-make test            # tests Go + TypeScript
-make up-local        # construire l'image depuis les sources et démarrer dessus (copier le docker-compose.yml en docker-compose-dev.yml avant)
+Sous Windows, sans Docker, avec Go et Node.js installés. Toutes les commandes lisent `.env` et utilisent le dossier `data\` :
+
+```powershell
+.\dev setup          # une seule fois : .env, data\, secrets\master_key, dépendances
+.\dev start          # backend + interface avec rechargement à chaud → http://localhost:5173
+.\dev mail           # serveurs IMAPS/SMTPS de test (second terminal)
+.\dev test           # tests Go + TypeScript
+.\dev cli user list  # commandes lightmail avec la config du projet
+.\dev help           # toutes les commandes
 ```
+
+Détails, OAuth en local et dépannage : [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ### Publier une release
 

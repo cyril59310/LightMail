@@ -1,2 +1,5 @@
 # Shell scripts must keep Unix line endings to run in Git Bash and on Linux.
 *.sh text eol=lf
+# Windows scripts keep Windows line endings.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
