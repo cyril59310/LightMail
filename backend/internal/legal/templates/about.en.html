@@ -1,0 +1,32 @@
+{{define "about.en.html"}}{{template "head" .}}
+<h1>{{.AppName}}</h1>
+<p class="lead">A lightweight, self-hosted web email client to read and send your Gmail, Outlook and IMAP email from a single interface.</p>
+<p><a class="btn" href="/">Sign in</a></p>
+
+<h2>What {{.AppName}} does</h2>
+<p>{{.AppName}} brings several existing email accounts together in one web interface. Your email stays with your provider: {{.AppName}} connects to it over IMAP and SMTP, just like an email program installed on your computer, and lets you:</p>
+<ul>
+  <li>read your messages in a unified inbox or account by account, with your folders;</li>
+  <li>search, mark as read, star, move, label, archive and delete messages;</li>
+  <li>compose, reply, forward and send messages with attachments, and manage your drafts;</li>
+  <li>set up an automatic reply and get notified when new mail arrives.</li>
+</ul>
+
+<h2>Connecting Google and Microsoft accounts</h2>
+<p>For Gmail, Google Workspace, Outlook.com and Microsoft 365, {{.AppName}} uses the official OAuth 2.0 sign-in: you sign in on Google’s or Microsoft’s own page, and {{.AppName}} never sees your password. The access requested is used only to read, organise and send your email from {{.AppName}}, at your request.</p>
+<ul>
+  <li><strong>Google</strong>: Gmail access over IMAP/SMTP (<code>https://mail.google.com/</code>) and your email address (<code>openid</code>, <code>userinfo.email</code>).</li>
+  <li><strong>Microsoft</strong>: mailbox access over IMAP/SMTP (<code>IMAP.AccessAsUser.All</code>, <code>SMTP.Send</code>), staying signed in (<code>offline_access</code>) and your email address (<code>openid</code>, <code>email</code>, <code>profile</code>).</li>
+</ul>
+<p>Your data is never used for advertising or to train artificial intelligence models, and is never sold. Access tokens are encrypted on the server, and you can remove access at any time. All the details are in the <a href="/privacy?lang=en">Privacy Policy</a>.</p>
+
+<h2>Who runs this service</h2>
+<p>This instance of {{.AppName}} ({{.Host}}) is operated by <strong>{{template "operator" .}}</strong>. Access is limited to people for whom an account has been created: there is no open sign-up. {{.AppName}} is not published or endorsed by Google or Microsoft.</p>
+<p>Contact: {{template "contact" .}}</p>
+
+<h2>Documents</h2>
+<ul>
+  <li><a href="/privacy?lang=en">Privacy Policy</a></li>
+  <li><a href="/terms?lang=en">Terms of Use</a></li>
+</ul>
+{{template "foot" .}}{{end}}

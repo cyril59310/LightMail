@@ -444,6 +444,14 @@ input[type='checkbox'] {
   justify-content: space-between;
   gap: 12px;
 }
+.login-legal {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.login-legal a {
+  color: inherit;
+}
 .login-lang {
   padding-top: 4px;
   padding-bottom: 4px;

@@ -1,0 +1,54 @@
+{{define "terms.en.html"}}{{template "head" .}}
+<h1>Terms of Use</h1>
+<p class="updated">Last updated: {{.Updated}}</p>
+
+<p>These terms govern the use of <strong>{{.AppName}}</strong>, the web email client available at <a href="/">{{.Host}}</a> (the “Service”), operated by <strong>{{template "operator" .}}</strong> (the “Operator”). By signing in to the Service, you accept these terms.</p>
+
+<h2>1. The Service</h2>
+<p>{{.AppName}} lets you access and manage one or more existing email accounts from a web browser: Gmail and Google Workspace, Outlook.com and Microsoft 365 (through OAuth 2.0), or any IMAP/SMTP account. You can read, search, organise, label, delete, compose and send messages.</p>
+<p>{{.AppName}} is not an email provider: your email stays hosted by your provider (Google, Microsoft or other), whose own terms continue to apply. {{.AppName}} is not published, endorsed or sponsored by Google or Microsoft. Gmail, Google Workspace, Outlook and Microsoft 365 are trademarks of their respective owners.</p>
+
+<h2>2. Access</h2>
+<ul>
+  <li>Access is limited to people for whom the Operator has created an account. There is no open sign-up.</li>
+  <li>You are responsible for keeping your password confidential and for everything done with your account. Enable two-factor authentication where possible, and tell the Operator without delay about any unauthorised use.</li>
+  <li>You may only connect email accounts that you own or that you are authorised to use.</li>
+</ul>
+
+<h2>3. Google and Microsoft permissions</h2>
+<p>When you connect a Google or Microsoft account, you authorise {{.AppName}} to access your mailbox within the limits described in the <a href="/privacy?lang=en">Privacy Policy</a>. You can withdraw this authorisation at any time from {{.AppName}} or from your Google or Microsoft account. Use of data obtained from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.</p>
+
+<h2>4. Acceptable use</h2>
+<p>You agree not to use the Service to:</p>
+<ul>
+  <li>send unsolicited bulk email (spam), phishing or malware;</li>
+  <li>access an account, server or data without authorisation, or bypass the security measures of the Service or of a provider;</li>
+  <li>disrupt the Service or mail servers (excessive load, repeated attempts, automated scanning);</li>
+  <li>carry out any illegal activity, or infringe the rights of others (privacy, intellectual property, harassment);</li>
+  <li>breach the terms of service of your email provider.</li>
+</ul>
+<p>You remain solely responsible for the content of the messages you send.</p>
+
+<h2>5. Your content</h2>
+<p>You keep all rights to your messages and attachments. The Operator uses them only to run the Service for you, as described in the <a href="/privacy?lang=en">Privacy Policy</a>.</p>
+
+<h2>6. Availability</h2>
+<p>The Service is provided “as is”, without any guarantee of continuous availability. It may be interrupted for maintenance, updates or incidents. It also depends on your email provider: an outage, limit or policy of that provider (for example IMAP or SMTP disabled by a Microsoft 365 administrator) may prevent some features from working.</p>
+<p>{{.AppName}} keeps a cached copy of part of your mailbox, but it is not a backup: the reference copy of your email is the one held by your provider.</p>
+
+<h2>7. Liability</h2>
+<p>To the extent permitted by law, the Operator shall not be liable for indirect damages, loss of data or messages, or the consequences of the Service or the email provider being unavailable. Nothing in these terms limits the rights you have under applicable law, in particular as a consumer.</p>
+<p>The {{.AppName}} software is distributed under an open-source licence, without warranty, by its authors; they are not party to the relationship between you and the Operator.</p>
+
+<h2>8. Suspension and termination</h2>
+<p>You may stop using the Service at any time and ask for your account to be deleted. The Operator may suspend or delete an account that breaches these terms, or end the Service after giving users reasonable notice. When an account is deleted, the associated data stored by the Service is erased; your email remains with your provider.</p>
+
+<h2>9. Changes</h2>
+<p>These terms may change. The date of the last update is shown at the top of this page. Continuing to use the Service after a change means you accept the new terms.</p>
+
+<h2>10. Governing law</h2>
+<p>{{if .Jurisdiction}}These terms are governed by the laws of the Operator’s country ({{.Jurisdiction}}). Any dispute that cannot be settled amicably falls under the jurisdiction of the competent courts of that country.{{else}}These terms are governed by the laws of the country where the Operator is established. Any dispute that cannot be settled amicably falls under the jurisdiction of the competent courts of that country.{{end}} If you are a consumer, you keep the protection of the mandatory provisions of the law of your country of residence.</p>
+
+<h2>11. Contact</h2>
+<p>{{template "operator" .}} — {{template "contact" .}}</p>
+{{template "foot" .}}{{end}}

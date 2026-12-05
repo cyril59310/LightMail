@@ -1,0 +1,133 @@
+{{define "privacy.fr.html"}}{{template "head" .}}
+<h1>Politique de confidentialité</h1>
+<p class="updated">Dernière mise à jour : {{.Updated}}</p>
+
+<p>Cette politique explique quelles données traite <strong>{{.AppName}}</strong>, client de messagerie web accessible à l’adresse <a href="/">{{.Host}}</a>, pourquoi, et comment vous gardez la main dessus. Elle couvre en particulier les données obtenues auprès de Google (Gmail) et de Microsoft (Outlook.com, Microsoft 365) lorsque vous y connectez un compte.</p>
+
+<div class="box">
+  <strong>En résumé</strong>
+  <ul>
+    <li>{{.AppName}} lit et envoie vos emails <strong>uniquement pour vous les afficher et les envoyer à votre demande</strong>.</li>
+    <li>Aucune publicité, aucun profilage, aucune revente, aucun outil de mesure d’audience, aucun entraînement de modèle d’intelligence artificielle.</li>
+    <li>Vos identifiants et jetons d’accès sont chiffrés (AES-256-GCM) sur le serveur de cette instance.</li>
+    <li>Vous pouvez retirer l’accès à tout moment, depuis {{.AppName}} ou depuis votre compte Google ou Microsoft.</li>
+  </ul>
+</div>
+
+<h2>1. Qui est responsable</h2>
+<p>{{.AppName}} est un logiciel libre auto-hébergé. Cette instance ({{.Host}}) est exploitée par <strong>{{template "operator" .}}</strong>, qui est responsable du traitement de vos données au sens du Règlement général sur la protection des données (RGPD).</p>
+<p>Contact pour toute question ou demande relative à vos données : {{template "contact" .}}.</p>
+
+<h2>2. Données traitées</h2>
+<h3>Compte {{.AppName}}</h3>
+<ul>
+  <li>Nom d’utilisateur, mot de passe (conservé uniquement sous forme de hachage Argon2id), secret de double authentification si vous l’activez (chiffré).</li>
+  <li>Préférences d’affichage, signatures, carnet d’adresses local, étiquettes et réglages de notification.</li>
+  <li>Sessions de connexion : identifiant de session (haché), date de création et de dernière activité.</li>
+</ul>
+
+<h3>Comptes de messagerie que vous connectez</h3>
+<ul>
+  <li><strong>Identité du compte</strong> : votre adresse email, obtenue par OpenID Connect (scopes <code>openid</code>, <code>email</code>, <code>profile</code>), pour identifier le compte et vérifier qu’une reconnexion porte bien sur la même boîte.</li>
+  <li><strong>Jetons OAuth 2.0</strong> délivrés par Google ou Microsoft (jeton d’accès et jeton de renouvellement), ou le mot de passe d’application pour un compte IMAP/SMTP classique. Ils sont chiffrés au repos. {{.AppName}} ne voit jamais le mot de passe de votre compte Google ou Microsoft : vous le saisissez sur la page officielle du fournisseur.</li>
+  <li><strong>Contenu de la messagerie</strong> : liste des dossiers, en-têtes des messages (expéditeur, destinataires, objet, date, drapeaux), extrait du texte, et, lorsque vous les ouvrez, le corps des messages et leurs pièces jointes. Ces éléments sont mis en cache sur le serveur pour afficher rapidement votre boîte.</li>
+  <li><strong>Messages que vous rédigez</strong> : brouillons, messages en attente d’envoi et pièces jointes que vous ajoutez.</li>
+</ul>
+
+<h3>Données techniques</h3>
+<ul>
+  <li>Journaux du serveur : adresse IP, chemin demandé (sans paramètres), code de réponse, durée. Ils servent à la sécurité (protection contre la force brute) et au diagnostic. Ils ne contiennent ni mot de passe, ni jeton, ni contenu d’email.</li>
+  <li>Un seul cookie, strictement nécessaire : le cookie de session. Aucun cookie publicitaire ni de mesure d’audience.</li>
+</ul>
+
+<h2>3. Accès à Google et Microsoft</h2>
+<table>
+  <tr><th>Fournisseur</th><th>Autorisations demandées</th><th>Pourquoi</th></tr>
+  <tr>
+    <td>Google</td>
+    <td><code>https://mail.google.com/</code>, <code>openid</code>, <code>userinfo.email</code></td>
+    <td>Se connecter à Gmail en IMAP et SMTP (protocole XOAUTH2) pour lire, classer, rechercher, supprimer et envoyer vos messages ; identifier l’adresse du compte.</td>
+  </tr>
+  <tr>
+    <td>Microsoft</td>
+    <td><code>IMAP.AccessAsUser.All</code>, <code>SMTP.Send</code>, <code>offline_access</code>, <code>openid</code>, <code>email</code>, <code>profile</code></td>
+    <td>Se connecter à Outlook.com ou Exchange Online en IMAP et SMTP pour les mêmes usages ; garder l’accès sans vous redemander de vous connecter toutes les heures ; identifier l’adresse du compte.</td>
+  </tr>
+</table>
+<p>Ces autorisations ne servent qu’aux fonctions de client de messagerie que vous utilisez : afficher vos dossiers et messages, les rechercher, les marquer, les déplacer, les étiqueter, les supprimer, rédiger, répondre, envoyer, gérer les brouillons et les réponses automatiques, et vous notifier des nouveaux messages. {{.AppName}} n’agit sur votre boîte que suite à vos actions ou pour la synchroniser.</p>
+
+<h3>Utilisation limitée des données Google</h3>
+<div class="box">
+<p>L’utilisation et le transfert à toute autre application, par {{.AppName}}, des informations reçues des API Google respectent les <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">règles relatives aux données utilisateur des services API Google</a> (Google API Services User Data Policy), y compris les exigences d’utilisation limitée (Limited Use requirements).</p>
+</div>
+<p>Concrètement, pour les données obtenues via les API Google (et, de la même manière, pour celles obtenues via Microsoft) :</p>
+<ul>
+  <li>elles ne sont utilisées que pour fournir et améliorer les fonctions de client de messagerie visibles par vous dans {{.AppName}} ;</li>
+  <li>elles ne sont transférées à personne, sauf si c’est nécessaire pour fournir ces fonctions, pour respecter la loi, ou dans le cadre d’une fusion, acquisition ou cession d’actifs, avec information préalable des utilisateurs ;</li>
+  <li>elles ne sont jamais utilisées ni transférées pour de la publicité, y compris ciblée ou basée sur les centres d’intérêt ;</li>
+  <li>elles ne sont jamais vendues, ni transmises à des courtiers en données ou à des revendeurs d’informations ;</li>
+  <li>elles ne servent pas à évaluer la solvabilité ou à accorder un prêt ;</li>
+  <li>elles ne servent pas à développer, améliorer ou entraîner des modèles d’intelligence artificielle ou d’apprentissage automatique généralisés ;</li>
+  <li>aucun être humain ne lit vos données, sauf avec votre accord explicite pour des messages précis (par exemple pour une demande d’assistance), lorsque c’est nécessaire pour la sécurité (enquête sur un abus), pour respecter la loi, ou après agrégation et anonymisation pour le fonctionnement interne.</li>
+</ul>
+
+<h2>4. Finalités et bases légales</h2>
+<table>
+  <tr><th>Finalité</th><th>Base légale (RGPD)</th></tr>
+  <tr><td>Fournir le service de messagerie que vous demandez (connexion des comptes, synchronisation, lecture, envoi)</td><td>Exécution du contrat (art. 6.1.b)</td></tr>
+  <tr><td>Sécuriser le service (authentification, anti force brute, journaux techniques)</td><td>Intérêt légitime (art. 6.1.f)</td></tr>
+  <tr><td>Répondre à une obligation légale ou à une demande d’une autorité</td><td>Obligation légale (art. 6.1.c)</td></tr>
+</table>
+
+<h2>5. Où sont les données et qui y a accès</h2>
+<p>Les données sont stockées sur le serveur qui héberge cette instance, sous le contrôle de {{template "operator" .}}. {{.AppName}} n’envoie vos données à aucun service de l’éditeur du logiciel : il n’y a ni télémétrie, ni compte central, ni serveur intermédiaire.</p>
+<p>Les seuls échanges avec des tiers sont ceux nécessaires au fonctionnement :</p>
+<ul>
+  <li><strong>Votre fournisseur de messagerie</strong> (Google, Microsoft ou autre) : connexion IMAP et SMTP chiffrée (TLS), obtention et renouvellement des jetons OAuth.</li>
+  <li><strong>Découverte automatique des réglages</strong> : lors de l’ajout d’un compte d’un fournisseur inconnu, le domaine de votre adresse peut être interrogé auprès des serveurs de configuration de ce domaine et de la base publique de Thunderbird (<code>autoconfig.thunderbird.net</code>). Cela ne concerne pas Gmail ni Outlook, dont les réglages sont connus.</li>
+  <li><strong>Images distantes</strong> : elles sont bloquées par défaut. Si vous choisissez de les afficher pour un message, votre navigateur les télécharge depuis les serveurs de l’expéditeur, qui peuvent alors voir votre adresse IP.</li>
+  <li><strong>Webhook de notification</strong> (facultatif, configuré par l’exploitant) : s’il est activé, les notifications (par exemple expéditeur et objet d’un nouveau message) sont envoyées à l’adresse choisie par l’exploitant.</li>
+</ul>
+<p>Si plusieurs personnes utilisent cette instance, chacune n’accède qu’à ses propres comptes et messages. L’exploitant, qui administre le serveur, a techniquement accès à la base de données ; il s’engage à ne la consulter que dans les cas prévus à la section 3.</p>
+
+<h2>6. Sécurité</h2>
+<ul>
+  <li>Mots de passe de messagerie, jetons OAuth et secrets de double authentification chiffrés en AES-256-GCM, avec une clé conservée hors de la base de données et hors des sauvegardes.</li>
+  <li>Connexions aux serveurs de messagerie toujours chiffrées (TLS 1.2 minimum, certificat vérifié).</li>
+  <li>Flux OAuth « Authorization Code » avec PKCE ; jetons et codes jamais écrits dans les journaux.</li>
+  <li>Contenu des emails assaini et affiché dans un cadre isolé sans exécution de script.</li>
+  <li>Accès à l’interface protégé par mot de passe, double authentification disponible, protection contre la force brute et la falsification de requêtes (CSRF), HTTPS.</li>
+</ul>
+<p>Le cache des messages (en-têtes, corps et pièces jointes ouverts) est stocké sur le disque du serveur ; l’exploitant est responsable de la protection physique et logique de ce serveur.</p>
+
+<h2>7. Durée de conservation</h2>
+<ul>
+  <li><strong>Jetons et mots de passe de messagerie</strong> : tant que le compte de messagerie est connecté. Ils sont effacés dès que vous révoquez l’autorisation ou supprimez le compte, ou lorsque le fournisseur les invalide.</li>
+  <li><strong>Corps de messages et pièces jointes en cache</strong> : 30 jours au plus après leur téléchargement (purge automatique, plus tôt si le cache atteint sa taille maximale).</li>
+  <li><strong>En-têtes de messages</strong> : tant que le message existe dans votre boîte et que le compte est connecté.</li>
+  <li><strong>Compte {{.AppName}}</strong> : jusqu’à sa suppression par vous ou par l’administrateur. La suppression d’un compte de messagerie ou d’un utilisateur efface toutes les données associées de la base.</li>
+  <li><strong>Sauvegardes</strong> faites par l’exploitant : selon leur cycle de rotation ; une donnée supprimée disparaît des sauvegardes à leur renouvellement.</li>
+</ul>
+<p>Supprimer des données dans {{.AppName}} n’efface pas vos emails chez votre fournisseur : ils restent dans votre boîte Gmail, Outlook ou autre, sauf si vous les supprimez vous-même.</p>
+
+<h2>8. Retirer l’accès et supprimer vos données</h2>
+<ul>
+  <li>Dans {{.AppName}} : <em>Paramètres › Comptes</em>, puis <em>Révoquer l’autorisation</em> (efface les jetons et, pour Google, révoque l’accès auprès de Google) ou <em>Supprimer le compte</em> (efface le compte et toutes ses données en cache).</li>
+  <li>Chez Google : <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.</li>
+  <li>Chez Microsoft : <a href="https://account.live.com/consent/Manage" rel="noopener">account.live.com/consent/Manage</a> (compte personnel) ou <a href="https://myapps.microsoft.com" rel="noopener">myapps.microsoft.com</a> (compte professionnel ou scolaire).</li>
+  <li>Pour supprimer votre compte {{.AppName}} lui-même : contactez {{template "contact" .}}.</li>
+</ul>
+
+<h2>9. Vos droits</h2>
+<p>Conformément au RGPD et à la loi Informatique et Libertés, vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, d’opposition et de portabilité de vos données, ainsi que du droit de définir des directives sur leur sort après votre décès. Pour les exercer : {{template "contact" .}}. Une réponse vous sera apportée dans un délai d’un mois.</p>
+<p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à l’autorité de contrôle compétente ; en France, la <a href="https://www.cnil.fr/fr/plaintes" rel="noopener">CNIL</a>.</p>
+
+<h2>10. Mineurs</h2>
+<p>{{.AppName}} ne s’adresse pas aux enfants de moins de 15 ans, et ne collecte pas sciemment leurs données sans l’accord de leurs parents.</p>
+
+<h2>11. Modifications</h2>
+<p>Cette politique peut évoluer, notamment avec les fonctions du logiciel. La date de dernière mise à jour figure en haut de la page. En cas de changement important dans l’usage des données Google ou Microsoft, votre accord sera redemandé avant tout nouvel usage.</p>
+
+<h2>12. Contact</h2>
+<p>{{template "operator" .}} — {{template "contact" .}}</p>
+{{template "foot" .}}{{end}}

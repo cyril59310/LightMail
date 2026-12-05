@@ -1,0 +1,60 @@
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="index, follow">
+<title>{{.Title}} · {{.AppName}}</title>
+<style>
+:root { color-scheme: light dark; --fg: #1d2330; --muted: #5b6475; --bg: #ffffff; --line: #e3e6ec; --accent: #2f5bd3; --box: #f4f6fa; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6e9ef; --muted: #a2aabb; --bg: #14171d; --line: #2a303b; --accent: #8aa8ff; --box: #1c2028; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header, main, footer { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+header a.brand { font-weight: 600; color: var(--fg); text-decoration: none; }
+nav { display: flex; gap: 16px; font-size: 14px; flex-wrap: wrap; }
+a { color: var(--accent); }
+h1 { font-size: 30px; line-height: 1.25; margin: 32px 0 4px; }
+h2 { font-size: 20px; margin: 36px 0 8px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+.updated { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+.box { background: var(--box); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; margin: 16px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 8px 0; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; }
+code { font-size: 14px; background: var(--box); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+li { margin: 4px 0; }
+.lead { font-size: 19px; color: var(--muted); margin: 8px 0 20px; }
+.btn { display: inline-block; background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 600; padding: 10px 20px; border-radius: 8px; }
+footer { color: var(--muted); font-size: 14px; padding-top: 24px; padding-bottom: 40px; margin-top: 48px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/about?lang={{.Lang}}">{{.AppName}}</a>
+  <nav>
+    <a href="/about?lang={{.Lang}}">{{if eq .Lang "fr"}}À propos{{else}}About{{end}}</a>
+    <a href="/privacy?lang={{.Lang}}">{{if eq .Lang "fr"}}Confidentialité{{else}}Privacy{{end}}</a>
+    <a href="/terms?lang={{.Lang}}">{{if eq .Lang "fr"}}Conditions d’utilisation{{else}}Terms of use{{end}}</a>
+    <a href="{{.Path}}?lang={{.Other}}" hreflang="{{.Other}}" lang="{{.Other}}">{{.OtherName}}</a>
+  </nav>
+</header>
+<main>
+{{end}}
+
+{{define "operator"}}{{if .Operator}}{{.Operator}}{{else}}{{if eq .Lang "fr"}}l’administrateur de cette instance{{else}}the administrator of this instance{{end}}{{end}}{{end}}
+
+{{define "contact"}}{{if .Contact}}<a href="{{.ContactURL}}">{{.Contact}}</a>{{else}}{{if eq .Lang "fr"}}l’administrateur de cette instance{{else}}the administrator of this instance{{end}}{{end}}{{end}}
+
+{{define "foot"}}
+</main>
+<footer>
+  {{.AppName}} · <a href="/">{{.Host}}</a> ·
+  <a href="/about?lang={{.Lang}}">{{if eq .Lang "fr"}}À propos{{else}}About{{end}}</a> ·
+  <a href="/privacy?lang={{.Lang}}">{{if eq .Lang "fr"}}Confidentialité{{else}}Privacy{{end}}</a> ·
+  <a href="/terms?lang={{.Lang}}">{{if eq .Lang "fr"}}Conditions d’utilisation{{else}}Terms of use{{end}}</a>
+</footer>
+</body>
+</html>
+{{end}}

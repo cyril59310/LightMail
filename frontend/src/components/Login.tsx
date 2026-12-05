@@ -120,6 +120,11 @@ export function Login({ me, onLogin }: { me: Me; onLogin: () => void }) {
             ))}
           </select>
         </div>
+        <div className="login-legal muted small">
+          <a href={`/about?lang=${lang}`}>{t('login.about')}</a>
+          <a href={`/privacy?lang=${lang}`}>{t('login.privacy')}</a>
+          <a href={`/terms?lang=${lang}`}>{t('login.terms')}</a>
+        </div>
       </form>
     </div>
   )

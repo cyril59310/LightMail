@@ -13,6 +13,28 @@ URI de redirection à déclarer (exactement, en remplaçant le domaine) :
 
 Elles sont dérivées de `LIGHTMAIL_PUBLIC_URL`, jamais de l'en-tête `Host` de la requête.
 
+## Page d'accueil, politique de confidentialité et conditions d'utilisation
+
+Google (écran de consentement, vérification de l'application) et Microsoft (vérification de l'éditeur, propriétés de l'inscription) demandent l'URL d'une page d'accueil, d'une politique de confidentialité et de conditions d'utilisation. LightMail les sert lui-même, publiquement (sans connexion, sans JavaScript), en français et en anglais :
+
+| Page | URL à déclarer |
+|---|---|
+| Page d'accueil de l'application | `https://mail.example.com/about` |
+| Politique de confidentialité | `https://mail.example.com/privacy` |
+| Conditions d'utilisation | `https://mail.example.com/terms` |
+
+La langue suit `Accept-Language` (anglais par défaut, ce que voient les équipes de vérification) ; `?lang=fr` ou `?lang=en` la force. La politique contient la déclaration d'**utilisation limitée** (*Limited Use*) exigée par Google pour le scope `https://mail.google.com/`, la liste des scopes demandés et leur usage, la conservation, la suppression et les droits RGPD.
+
+Renseignez l'exploitant de l'instance avant de soumettre l'application, sinon les pages affichent « l'administrateur de cette instance » sans moyen de contact :
+
+```ini
+LIGHTMAIL_LEGAL_OPERATOR=Prénom Nom        # ou le nom de votre organisation
+LIGHTMAIL_LEGAL_CONTACT=privacy@example.com
+LIGHTMAIL_LEGAL_JURISDICTION=France
+```
+
+Les pages sont servies sur le domaine de `LIGHTMAIL_PUBLIC_URL` : déclarez ce domaine (ou son domaine parent) comme **domaine autorisé** chez Google et vérifiez-le dans la Search Console. Si vous modifiez le texte des modèles (`backend/internal/legal/templates/`), mettez aussi à jour la date `legal.Updated`.
+
 ---
 
 ## Google (Gmail, Google Workspace)

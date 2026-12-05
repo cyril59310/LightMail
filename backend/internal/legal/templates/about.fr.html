@@ -1,0 +1,32 @@
+{{define "about.fr.html"}}{{template "head" .}}
+<h1>{{.AppName}}</h1>
+<p class="lead">Un client de messagerie web, léger et auto-hébergé, pour lire et envoyer vos emails Gmail, Outlook et IMAP depuis une seule interface.</p>
+<p><a class="btn" href="/">Se connecter</a></p>
+
+<h2>Ce que fait {{.AppName}}</h2>
+<p>{{.AppName}} réunit plusieurs comptes de messagerie existants dans une interface web unique. Vos emails restent chez votre fournisseur : {{.AppName}} s’y connecte en IMAP et SMTP, comme le ferait un logiciel de messagerie installé sur votre ordinateur, et vous permet de :</p>
+<ul>
+  <li>consulter vos messages dans une boîte de réception unifiée ou compte par compte, avec vos dossiers ;</li>
+  <li>rechercher, marquer comme lu, mettre en favori, déplacer, étiqueter, archiver et supprimer des messages ;</li>
+  <li>rédiger, répondre, transférer et envoyer des messages avec pièces jointes, et gérer vos brouillons ;</li>
+  <li>configurer une réponse automatique et recevoir une notification à l’arrivée d’un nouveau message.</li>
+</ul>
+
+<h2>Connexion à Google et Microsoft</h2>
+<p>Pour Gmail, Google Workspace, Outlook.com et Microsoft 365, {{.AppName}} utilise la connexion OAuth 2.0 officielle : vous vous identifiez sur la page de Google ou de Microsoft, et {{.AppName}} ne voit jamais votre mot de passe. L’accès demandé sert uniquement à lire, organiser et envoyer vos emails depuis {{.AppName}}, à votre demande.</p>
+<ul>
+  <li><strong>Google</strong> : accès à Gmail en IMAP/SMTP (<code>https://mail.google.com/</code>) et à votre adresse email (<code>openid</code>, <code>userinfo.email</code>).</li>
+  <li><strong>Microsoft</strong> : accès à la boîte aux lettres en IMAP/SMTP (<code>IMAP.AccessAsUser.All</code>, <code>SMTP.Send</code>), maintien de la connexion (<code>offline_access</code>) et adresse email (<code>openid</code>, <code>email</code>, <code>profile</code>).</li>
+</ul>
+<p>Vos données ne servent ni à la publicité, ni à l’entraînement de modèles d’intelligence artificielle, et ne sont jamais vendues. Les jetons d’accès sont chiffrés sur le serveur, et vous pouvez retirer l’accès à tout moment. Tous les détails figurent dans la <a href="/privacy?lang=fr">politique de confidentialité</a>.</p>
+
+<h2>Qui exploite ce service</h2>
+<p>Cette instance de {{.AppName}} ({{.Host}}) est exploitée par <strong>{{template "operator" .}}</strong>. L’accès est réservé aux personnes à qui un compte a été créé : il n’y a pas d’inscription libre. {{.AppName}} n’est ni édité, ni approuvé par Google ou Microsoft.</p>
+<p>Contact : {{template "contact" .}}</p>
+
+<h2>Documents</h2>
+<ul>
+  <li><a href="/privacy?lang=fr">Politique de confidentialité</a></li>
+  <li><a href="/terms?lang=fr">Conditions d’utilisation</a></li>
+</ul>
+{{template "foot" .}}{{end}}

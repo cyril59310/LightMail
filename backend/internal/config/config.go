@@ -81,6 +81,11 @@ type Config struct {
 
 	MetricsToken string
 	WebhookURL   string
+
+	// Shown on the public /privacy and /terms pages.
+	LegalOperator     string
+	LegalContact      string
+	LegalJurisdiction string
 }
 
 // Load reads the configuration from the process environment.
@@ -210,6 +215,13 @@ func load(getenv func(string) string) (*Config, error) {
 			return nil, fmt.Errorf("%sWEBHOOK_URL must be an http(s) URL", Prefix)
 		}
 	}
+
+	c.LegalOperator = e.str("LEGAL_OPERATOR", "")
+	c.LegalContact = e.str("LEGAL_CONTACT", "")
+	if c.LegalContact != "" && (!strings.Contains(c.LegalContact, "@") || strings.ContainsAny(c.LegalContact, " <>\"")) {
+		return nil, fmt.Errorf("%sLEGAL_CONTACT must be a plain email address", Prefix)
+	}
+	c.LegalJurisdiction = e.str("LEGAL_JURISDICTION", "")
 
 	if e.err != nil {
 		return nil, e.err

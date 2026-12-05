@@ -24,6 +24,7 @@ import (
 	"lightmail/internal/config"
 	"lightmail/internal/crypto"
 	"lightmail/internal/events"
+	"lightmail/internal/legal"
 	"lightmail/internal/metrics"
 	"lightmail/internal/oauth"
 	"lightmail/internal/outbox"
@@ -83,6 +84,13 @@ func (s *Server) Handler() http.Handler {
 	pub("GET /api/v1/branding/logo", s.getLogo)
 	pub("GET /api/v1/openapi.yaml", s.openapi)
 	pub("GET /api/v1/metrics", s.metricsHandler) // session or bearer token, checked inside
+
+	// Home page, privacy policy and terms of use, required by Google and Microsoft OAuth
+	// app verification: public, server-rendered, readable without JavaScript.
+	legalInfo := legal.Info{AppName: s.Cfg.AppName, PublicURL: s.Cfg.PublicURL, Operator: s.Cfg.LegalOperator, Contact: s.Cfg.LegalContact, Jurisdiction: s.Cfg.LegalJurisdiction}
+	pub("GET /about", legal.Handler(legalInfo, "about"))
+	pub("GET /privacy", legal.Handler(legalInfo, "privacy"))
+	pub("GET /terms", legal.Handler(legalInfo, "terms"))
 
 	// Authenticated endpoints
 	priv("GET /api/v1/oauth/{provider}/callback", s.oauthCallback)

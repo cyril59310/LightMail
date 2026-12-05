@@ -1,0 +1,54 @@
+{{define "terms.fr.html"}}{{template "head" .}}
+<h1>Conditions d’utilisation</h1>
+<p class="updated">Dernière mise à jour : {{.Updated}}</p>
+
+<p>Les présentes conditions régissent l’utilisation de <strong>{{.AppName}}</strong>, client de messagerie web accessible à l’adresse <a href="/">{{.Host}}</a> (le « Service »), exploité par <strong>{{template "operator" .}}</strong> (l’« Exploitant »). En vous connectant au Service, vous acceptez ces conditions.</p>
+
+<h2>1. Le Service</h2>
+<p>{{.AppName}} permet de consulter et de gérer, depuis un navigateur, un ou plusieurs comptes de messagerie existants : Gmail et Google Workspace, Outlook.com et Microsoft 365 (par OAuth 2.0), ou tout compte IMAP/SMTP. Il permet notamment de lire, rechercher, classer, étiqueter, supprimer, rédiger et envoyer des messages.</p>
+<p>{{.AppName}} n’est pas un fournisseur de messagerie : vos emails restent hébergés chez votre fournisseur (Google, Microsoft ou autre), dont les propres conditions continuent de s’appliquer. {{.AppName}} n’est ni édité, ni approuvé, ni soutenu par Google ou Microsoft. Gmail, Google Workspace, Outlook et Microsoft 365 sont des marques de leurs détenteurs respectifs.</p>
+
+<h2>2. Accès</h2>
+<ul>
+  <li>L’accès est réservé aux personnes à qui l’Exploitant a créé un compte. Il n’existe pas d’inscription libre.</li>
+  <li>Vous êtes responsable de la confidentialité de votre mot de passe et de tout ce qui est fait avec votre compte. Activez la double authentification si possible, et prévenez l’Exploitant sans délai en cas d’utilisation non autorisée.</li>
+  <li>Vous ne pouvez connecter que des comptes de messagerie dont vous êtes titulaire ou pour lesquels vous avez reçu une autorisation.</li>
+</ul>
+
+<h2>3. Autorisations Google et Microsoft</h2>
+<p>Lorsque vous connectez un compte Google ou Microsoft, vous autorisez {{.AppName}} à accéder à votre messagerie dans les limites décrites dans la <a href="/privacy?lang=fr">politique de confidentialité</a>. Vous pouvez retirer cette autorisation à tout moment depuis {{.AppName}} ou depuis votre compte Google ou Microsoft. L’utilisation des données obtenues des API Google respecte les règles relatives aux données utilisateur des services API Google, y compris les exigences d’utilisation limitée.</p>
+
+<h2>4. Utilisation acceptable</h2>
+<p>Vous vous engagez à ne pas utiliser le Service pour :</p>
+<ul>
+  <li>envoyer des messages non sollicités en masse (spam), de l’hameçonnage ou des logiciels malveillants ;</li>
+  <li>accéder à un compte, un serveur ou des données sans autorisation, ou contourner les mesures de sécurité du Service ou d’un fournisseur ;</li>
+  <li>perturber le Service ou les serveurs de messagerie (charge excessive, tentatives répétées, analyse automatisée) ;</li>
+  <li>toute activité illégale, ou qui porte atteinte aux droits d’autrui (vie privée, propriété intellectuelle, harcèlement) ;</li>
+  <li>enfreindre les conditions d’utilisation de votre fournisseur de messagerie.</li>
+</ul>
+<p>Vous restez seul responsable du contenu des messages que vous envoyez.</p>
+
+<h2>5. Vos contenus</h2>
+<p>Vous conservez tous vos droits sur vos messages et pièces jointes. L’Exploitant ne les utilise que pour faire fonctionner le Service pour vous, comme décrit dans la <a href="/privacy?lang=fr">politique de confidentialité</a>.</p>
+
+<h2>6. Disponibilité</h2>
+<p>Le Service est fourni « en l’état », sans garantie de disponibilité continue. Il peut être interrompu pour maintenance, mise à jour ou en cas d’incident. Son fonctionnement dépend aussi de votre fournisseur de messagerie : une panne, une limite ou une politique de ce fournisseur (par exemple IMAP ou SMTP désactivé par un administrateur Microsoft 365) peut empêcher certaines fonctions.</p>
+<p>{{.AppName}} conserve une copie en cache d’une partie de votre messagerie, mais ce n’est pas une sauvegarde : la copie de référence de vos emails est celle de votre fournisseur.</p>
+
+<h2>7. Responsabilité</h2>
+<p>Dans les limites permises par la loi, l’Exploitant ne saurait être tenu responsable des dommages indirects, de la perte de données ou de messages, ni des conséquences d’une indisponibilité du Service ou du fournisseur de messagerie. Rien dans ces conditions ne limite les droits que vous accorde la loi applicable, notamment en tant que consommateur.</p>
+<p>Le logiciel {{.AppName}} est distribué sous licence libre, sans garantie, par ses auteurs ; ces derniers ne sont pas parties à la relation entre vous et l’Exploitant.</p>
+
+<h2>8. Suspension et fin</h2>
+<p>Vous pouvez cesser d’utiliser le Service à tout moment et demander la suppression de votre compte. L’Exploitant peut suspendre ou supprimer un compte en cas de manquement à ces conditions, ou mettre fin au Service en prévenant les utilisateurs dans un délai raisonnable. À la suppression d’un compte, les données associées stockées par le Service sont effacées ; vos emails restent chez votre fournisseur.</p>
+
+<h2>9. Modifications</h2>
+<p>Ces conditions peuvent être modifiées. La date de dernière mise à jour figure en haut de la page. Continuer à utiliser le Service après une modification vaut acceptation des nouvelles conditions.</p>
+
+<h2>10. Droit applicable</h2>
+<p>{{if .Jurisdiction}}Ces conditions sont régies par le droit du pays de l’Exploitant ({{.Jurisdiction}}). Tout litige qui ne peut être réglé à l’amiable relève des juridictions compétentes de ce pays.{{else}}Ces conditions sont régies par le droit du pays où l’Exploitant est établi. Tout litige qui ne peut être réglé à l’amiable relève des juridictions compétentes de ce pays.{{end}} Si vous êtes consommateur, vous conservez la protection des dispositions impératives de la loi de votre pays de résidence.</p>
+
+<h2>11. Contact</h2>
+<p>{{template "operator" .}} — {{template "contact" .}}</p>
+{{template "foot" .}}{{end}}
