@@ -352,14 +352,16 @@ function Accounts({ selected }: { selected?: number }) {
     )
   }
   return (
-    <div className="accounts-settings">
+    <div className={'accounts-settings' + (accounts.length > 1 ? ' split' : '')}>
+      <div className="accounts-main">
+        {orderedAccounts(accountLayout(raw, accounts), accounts).map((a) => (
+          <AccountCard key={a.id} account={a} open={selected === a.id || accounts.length === 1} />
+        ))}
+        <a className="btn" href={href('add-account')}>
+          <Icon name="plus" /> {t('nav.addAccount')}
+        </a>
+      </div>
       {accounts.length > 1 && <AccountOrganizer />}
-      {orderedAccounts(accountLayout(raw, accounts), accounts).map((a) => (
-        <AccountCard key={a.id} account={a} open={selected === a.id || accounts.length === 1} />
-      ))}
-      <a className="btn" href={href('add-account')}>
-        <Icon name="plus" /> {t('nav.addAccount')}
-      </a>
     </div>
   )
 }

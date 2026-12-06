@@ -1765,6 +1765,27 @@ legend {
   flex-direction: column;
   gap: 6px;
 }
+/* Accounts on the left, order and categories on the right. */
+.accounts-settings.split {
+  display: grid;
+  grid-template-columns: minmax(0, 820px) minmax(300px, 400px);
+  gap: 16px;
+  align-items: start;
+}
+.accounts-settings.split > .organizer {
+  position: sticky;
+  top: 0;
+  max-width: none;
+}
+@media (max-width: 1180px) {
+  .accounts-settings.split {
+    grid-template-columns: minmax(0, 820px);
+  }
+  .accounts-settings.split > .organizer {
+    position: static;
+    order: -1;
+  }
+}
 .organizer-list {
   list-style: none;
   margin: 0 0 10px;
