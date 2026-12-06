@@ -178,7 +178,7 @@ func TestAllPrivateRoutesRequireAuth(t *testing.T) {
 		{"POST", "/api/v1/drafts"}, {"GET", "/api/v1/outbox"}, {"GET", "/api/v1/notifications"}, {"GET", "/api/v1/events"},
 		{"GET", "/api/v1/settings"}, {"PUT", "/api/v1/settings"}, {"POST", "/api/v1/branding/logo"}, {"DELETE", "/api/v1/branding/logo"}, {"GET", "/api/v1/status"}, {"GET", "/api/v1/metrics"},
 		{"POST", "/api/v1/oauth/google/start"}, {"GET", "/api/v1/oauth/google/callback?code=x&state=y"},
-		{"POST", "/api/v1/auth/logout-all"}, {"POST", "/api/v1/auth/password"}, {"GET", "/api/v1/auth/2fa"}, {"POST", "/api/v1/auth/2fa/setup"}, {"POST", "/api/v1/auth/2fa/enable"}, {"POST", "/api/v1/auth/2fa/disable"}, {"POST", "/api/v1/auth/2fa/recovery"}, {"GET", "/api/v1/counters"}, {"GET", "/api/v1/contacts?q=ab"},
+		{"POST", "/api/v1/auth/logout-all"}, {"DELETE", "/api/v1/auth/sessions/x"}, {"POST", "/api/v1/auth/password"}, {"GET", "/api/v1/auth/2fa"}, {"POST", "/api/v1/auth/2fa/setup"}, {"POST", "/api/v1/auth/2fa/enable"}, {"POST", "/api/v1/auth/2fa/disable"}, {"POST", "/api/v1/auth/2fa/recovery"}, {"GET", "/api/v1/counters"}, {"GET", "/api/v1/contacts?q=ab"},
 		{"GET", "/api/v1/address-book"}, {"POST", "/api/v1/address-book"}, {"PUT", "/api/v1/address-book/1"}, {"DELETE", "/api/v1/address-book/1"},
 		{"GET", "/api/v1/labels"}, {"POST", "/api/v1/labels"}, {"PUT", "/api/v1/labels/1"}, {"DELETE", "/api/v1/labels/1"},
 	}
@@ -191,6 +191,62 @@ func TestAllPrivateRoutesRequireAuth(t *testing.T) {
 	// Public endpoints
 	if resp, _ := c.do("GET", "/api/v1/health", nil); resp.StatusCode != 200 {
 		t.Error("health should be public")
+	}
+}
+
+func TestRevokeSingleSession(t *testing.T) {
+	e := startE2E(t)
+	a, b, c := e.client(), e.client(), e.client()
+	for _, x := range []*client{a, b, c} {
+		if resp := x.login("admin", adminPassword); resp.StatusCode != 200 {
+			t.Fatalf("login: %d", resp.StatusCode)
+		}
+	}
+	type sess struct {
+		ID      string
+		Current bool
+	}
+	list := func(x *client) []sess {
+		_, body := x.do("GET", "/api/v1/auth/sessions", nil)
+		return decode[struct{ Items []sess }](t, body).Items
+	}
+	var self, target string
+	for _, s := range list(a) {
+		if s.ID == "" {
+			t.Fatal("session without id")
+		}
+		if s.Current {
+			self = s.ID
+		}
+	}
+	// b's session is the one a does not hold but b sees as current.
+	for _, s := range list(b) {
+		if s.Current {
+			target = s.ID
+		}
+	}
+	if self == "" || target == "" || self == target {
+		t.Fatalf("ids: self=%q target=%q", self, target)
+	}
+	if resp, _ := a.do("DELETE", "/api/v1/auth/sessions/"+self, nil); resp.StatusCode != 400 {
+		t.Fatalf("revoking the current session: %d, want 400", resp.StatusCode)
+	}
+	if resp, _ := a.do("DELETE", "/api/v1/auth/sessions/unknown", nil); resp.StatusCode != 404 {
+		t.Fatalf("unknown session: %d, want 404", resp.StatusCode)
+	}
+	if resp, _ := a.do("DELETE", "/api/v1/auth/sessions/"+target, nil); resp.StatusCode != 204 {
+		t.Fatalf("revoke: %d, want 204", resp.StatusCode)
+	}
+	if resp, _ := b.do("GET", "/api/v1/settings", nil); resp.StatusCode != 401 {
+		t.Fatalf("revoked session still valid: %d", resp.StatusCode)
+	}
+	for _, x := range []*client{a, c} {
+		if resp, _ := x.do("GET", "/api/v1/settings", nil); resp.StatusCode != 200 {
+			t.Fatalf("other session signed out: %d", resp.StatusCode)
+		}
+	}
+	if n := len(list(a)); n != 2 {
+		t.Fatalf("%d sessions left, want 2", n)
 	}
 }
 

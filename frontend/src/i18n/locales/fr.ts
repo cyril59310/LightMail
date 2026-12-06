@@ -468,6 +468,8 @@ const fr = {
   'set.2fa.disabled': 'Double authentification désactivée',
   'set.currentSession': 'Session actuelle',
   'set.logoutAll': 'Déconnecter toutes les sessions',
+  'set.revokeSession': 'Déconnecter cette session',
+  'set.sessionRevoked': 'Session déconnectée',
 
   'acct.status.pending': 'En attente',
   'acct.status.ok': 'Synchronisé',

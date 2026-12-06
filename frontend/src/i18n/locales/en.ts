@@ -457,6 +457,8 @@ const en: Dict = {
   'set.2fa.disabled': 'Two-factor authentication disabled',
   'set.currentSession': 'Current session',
   'set.logoutAll': 'Sign out all sessions',
+  'set.revokeSession': 'Sign out this session',
+  'set.sessionRevoked': 'Session signed out',
   'acct.status.pending': 'Pending',
   'acct.status.ok': 'Synchronised',
   'acct.status.syncing': 'Synchronising…',

@@ -286,7 +286,12 @@ paths:
             schema: { type: object, properties: { current: { type: string }, new: { type: string, minLength: 10 } } }
       responses: { "204": { description: OK }, "403": { $ref: "#/components/responses/Error" } }
   /auth/sessions:
-    get: { summary: Active sessions, responses: { "200": { description: OK } } }
+    get: { summary: "Active sessions; each item carries an opaque id", responses: { "200": { description: OK } } }
+  /auth/sessions/{id}:
+    delete:
+      summary: Sign out one of the user's other sessions (the current one is refused with current_session)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: Signed out }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" } }
   /auth/2fa:
     get: { summary: "Two-factor authentication status: {enabled, recoveryLeft}", responses: { "200": { description: OK } } }
   /auth/2fa/setup:

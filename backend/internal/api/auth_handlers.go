@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"lightmail/internal/auth"
+	"lightmail/internal/crypto"
 )
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, token string, maxAge int) {
@@ -162,9 +163,42 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) {
 	cur := sessionFrom(r).ID
 	out := make([]map[string]any, 0, len(list))
 	for _, x := range list {
-		out = append(out, map[string]any{"createdAt": x.CreatedAt, "lastSeenAt": x.LastSeenAt, "expiresAt": x.ExpiresAt, "userAgent": x.UserAgent, "ip": x.IP, "current": x.ID == cur})
+		out = append(out, map[string]any{"id": publicSessionID(x.ID), "createdAt": x.CreatedAt, "lastSeenAt": x.LastSeenAt, "expiresAt": x.ExpiresAt, "userAgent": x.UserAgent, "ip": x.IP, "current": x.ID == cur})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// publicSessionID derives the identifier exposed to the client from the
+// stored session ID, so the database key itself never leaves the server.
+func publicSessionID(id string) string { return crypto.HashToken("session:" + id)[:32] }
+
+// revokeSession signs out one of the user's other sessions. The current
+// session is refused: /auth/logout covers it.
+func (s *Server) revokeSession(w http.ResponseWriter, r *http.Request) {
+	u, cur := userFrom(r), sessionFrom(r)
+	want := r.PathValue("id")
+	list, err := s.DB.ListSessions(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for _, x := range list {
+		if publicSessionID(x.ID) != want {
+			continue
+		}
+		if x.ID == cur.ID {
+			writeError(w, http.StatusBadRequest, "current_session", "use logout to end the current session")
+			return
+		}
+		if err := s.Auth.Logout(r.Context(), x.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.Log.Info("session revoked", "user_id", u.ID, "ip", s.clientIP(r))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeError(w, http.StatusNotFound, "not_found", "resource not found")
 }
 
 // ---- two-factor authentication (TOTP) ----

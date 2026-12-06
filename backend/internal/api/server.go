@@ -99,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	priv("POST /api/v1/auth/logout-all", s.logoutAll)
 	priv("POST /api/v1/auth/password", s.changePassword)
 	priv("GET /api/v1/auth/sessions", s.listSessions)
+	priv("DELETE /api/v1/auth/sessions/{id}", s.revokeSession)
 	priv("GET /api/v1/auth/2fa", s.totpStatus)
 	priv("POST /api/v1/auth/2fa/setup", s.totpSetup)
 	priv("POST /api/v1/auth/2fa/enable", s.totpEnable)

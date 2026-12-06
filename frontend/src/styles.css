@@ -181,6 +181,9 @@ input[type='checkbox'] {
 .row.end {
   justify-content: flex-end;
 }
+.row.between {
+  justify-content: space-between;
+}
 .row.wrap {
   flex-wrap: wrap;
 }

@@ -623,10 +623,21 @@ function Notifications() {
 function Security() {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
-  const [sessions, setSessions] = useState<{ createdAt: number; lastSeenAt: number; userAgent: string; ip: string; current: boolean }[]>([])
+  const [sessions, setSessions] = useState<{ id: string; createdAt: number; lastSeenAt: number; userAgent: string; ip: string; current: boolean }[]>([])
+  const loadSessions = () => api.get<{ items: typeof sessions }>('/auth/sessions').then((r) => setSessions(r.items)).catch(() => {})
   useEffect(() => {
-    api.get<{ items: typeof sessions }>('/auth/sessions').then((r) => setSessions(r.items)).catch(() => {})
+    loadSessions()
   }, [])
+  const revokeSession = async (id: string) => {
+    if (!(await confirmDialog(t('set.revokeSession') + ' ?', { danger: true }))) return
+    try {
+      await api.del('/auth/sessions/' + encodeURIComponent(id))
+      toast(t('set.sessionRevoked'), 'success')
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t('err.network'), 'error')
+    }
+    loadSessions()
+  }
   return (
     <>
       <form
@@ -660,10 +671,17 @@ function Security() {
       <div className="card">
         <h3>{t('set.sessions')}</h3>
         <ul className="plain-list">
-          {sessions.map((s, i) => (
-            <li key={i}>
-              <strong>{s.current ? t('set.currentSession') : s.ip}</strong> <span className="muted small">{s.userAgent.slice(0, 90)}</span>
-              <span className="muted small block">{relativeTime(s.lastSeenAt)}</span>
+          {sessions.map((s) => (
+            <li key={s.id} className="row between gap">
+              <div>
+                <strong>{s.current ? t('set.currentSession') : s.ip}</strong> <span className="muted small">{s.userAgent.slice(0, 90)}</span>
+                <span className="muted small block">{relativeTime(s.lastSeenAt)}</span>
+              </div>
+              {!s.current && (
+                <button className="btn small" onClick={() => revokeSession(s.id)}>
+                  {t('set.revokeSession')}
+                </button>
+              )}
             </li>
           ))}
         </ul>
