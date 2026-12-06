@@ -28,7 +28,7 @@ Cette commande :
 
 Ce qui existe déjà (`.env`, `data\`, `secrets\master_key`) n'est jamais écrasé.
 
-Renseignez ensuite au minimum `LIGHTMAIL_ADMIN_PASSWORD` dans `.env` : le compte `admin` est créé au premier démarrage s'il n'y a encore aucun utilisateur.
+Renseignez ensuite au minimum `LIGHTMAIL_ADMIN_PASSWORD` dans `.env` (10 caractères minimum) : le compte `admin` est créé au premier démarrage s'il n'y a encore aucun utilisateur.
 
 ## Lancer l'application
 
