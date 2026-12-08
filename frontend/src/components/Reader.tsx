@@ -49,6 +49,7 @@ export function Reader({ messageId, onAct, onClose, onOpenMessage }: Props) {
 
   useEffect(() => {
     const ctl = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
     setDetail(null)
     setError('')
     setRemote(settings.remoteImages === 'always')
@@ -57,13 +58,21 @@ export function Reader({ messageId, onAct, onClose, onOpenMessage }: Props) {
       .get<MessageDetail>(`/messages/${messageId}`, ctl.signal)
       .then((d) => {
         setDetail(d)
-        if (!d.message.seen && settings.markReadOnOpen === 'true') void onAct('read', [d.message.id])
+        if (!d.message.seen && settings.markReadOnOpen === 'true') {
+          // Marked as read after the configured delay, unless another message is opened before.
+          const delay = Number(settings.markReadDelay) || 0
+          if (delay > 0) timer = setTimeout(() => void onAct('read', [d.message.id]), delay * 1000)
+          else void onAct('read', [d.message.id])
+        }
       })
       .catch((e) => {
         if (ctl.signal.aborted) return
         setError(e instanceof ApiError && e.status === 410 ? t('read.gone') : e instanceof ApiError ? e.message : t('err.network'))
       })
-    return () => ctl.abort()
+    return () => {
+      ctl.abort()
+      clearTimeout(timer)
+    }
   }, [messageId])
 
   if (error) {

@@ -226,8 +226,9 @@ export function MessageList({ spec, selectedId, onSelect, handleRef, title, show
   }
 
   // Mark as read locally when opened (the reader performs the server call).
+  // With a delay, the reader's action updates the list once it fires.
   useEffect(() => {
-    if (selectedId && settings.markReadOnOpen === 'true') patch([selectedId], { seen: true })
+    if (selectedId && settings.markReadOnOpen === 'true' && !(Number(settings.markReadDelay) > 0)) patch([selectedId], { seen: true })
   }, [selectedId])
 
   const overscan = 8

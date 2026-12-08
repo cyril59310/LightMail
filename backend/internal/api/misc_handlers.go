@@ -173,6 +173,7 @@ var settingRules = map[string]*regexp.Regexp{
 	"pageSize":             regexp.MustCompile(`^(25|50|100|200)$`),
 	"density":              regexp.MustCompile(`^(comfortable|compact)$`),
 	"markReadOnOpen":       regexp.MustCompile(`^(true|false)$`),
+	"markReadDelay":        regexp.MustCompile(`^(0|1|2|3|5|10|30)$`),
 	"confirmDelete":        regexp.MustCompile(`^(true|false)$`),
 	"confirmSendNoSubject": regexp.MustCompile(`^(true|false)$`),
 	"defaultFormat":        regexp.MustCompile(`^(html|text)$`),
@@ -279,7 +280,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	defaults := map[string]string{
 		"language": "fr", "theme": "system", "timezone": "", "pageSize": "50", "density": "comfortable",
-		"markReadOnOpen": "true", "confirmDelete": "true", "confirmSendNoSubject": "true", "defaultFormat": "html",
+		"markReadOnOpen": "true", "markReadDelay": "0", "confirmDelete": "true", "confirmSendNoSubject": "true", "defaultFormat": "html",
 		"browserNotifications": "false", "undoSendSeconds": strconv.Itoa(int(s.Cfg.UndoSendDelay.Seconds())), "unifiedAccounts": "all",
 		"readingPane": "right", "threadView": "true", "remoteImages": "ask", "accountLayout": "{}", "serverPresets": "[]",
 		"sortBy": "date", "sortOrder": "desc",

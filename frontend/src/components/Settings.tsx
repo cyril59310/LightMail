@@ -112,6 +112,13 @@ function General() {
       <Select k="remoteImages" label={t('set.remoteImages')} options={[['ask', t('set.remoteImages.ask')], ['always', t('set.remoteImages.always')]]} />
       <Select k="undoSendSeconds" label={t('set.undoSend')} options={['0', '5', '10', '20', '30'].map((v) => [v, v])} />
       <Toggle k="markReadOnOpen" label={t('set.markRead')} />
+      {settings.markReadOnOpen === 'true' && (
+        <Select
+          k="markReadDelay"
+          label={t('set.markReadDelay')}
+          options={['0', '1', '2', '3', '5', '10', '30'].map((v) => [v, v === '0' ? t('set.markReadDelay.now') : t('set.markReadDelay.sec', { n: v })])}
+        />
+      )}
       <Toggle k="confirmDelete" label={t('set.confirmDelete')} />
       <Toggle k="confirmSendNoSubject" label={t('set.confirmNoSubject')} />
       {accounts.length > 1 && (
