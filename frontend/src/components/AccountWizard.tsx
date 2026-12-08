@@ -15,6 +15,9 @@ interface TestResult {
   smtpError?: string
 }
 
+/** sessionStorage key of the name chosen for an account added through OAuth2. */
+export const pendingAccountNameKey = 'lightmail.pendingAccountName'
+
 export async function startOAuth(provider: string, accountId?: number, loginHint?: string) {
   try {
     const r = await api.post<{ authUrl: string }>(`/oauth/${provider}/start`, { accountId: accountId ?? 0, loginHint: loginHint ?? '' })
@@ -58,6 +61,7 @@ export function AccountWizard() {
   const [forcePassword, setForcePassword] = useState(false)
   const [preset, setPreset] = useState<ServerPreset | null>(null)
   const [email, setEmail] = useState('')
+  const [oauthName, setOAuthName] = useState('')
   const [discovery, setDiscovery] = useState<Discovery | null>(null)
   const [discovering, setDiscovering] = useState(false)
   const [discoverError, setDiscoverError] = useState('')
@@ -172,7 +176,21 @@ export function AccountWizard() {
           {provider.oauthConfigured ? (
             <>
               <p>{t('wiz.oauthHint', { name: provider.name })}</p>
-              <button className="btn primary" onClick={() => void startOAuth(provider.id, undefined, discovery ? email.trim() : undefined)}>
+              <div className="form oauth-name">
+                <label>
+                  {t('wiz.accountName')}
+                  <input value={oauthName} onChange={(e) => setOAuthName(e.target.value)} placeholder={(discovery && email.trim()) || t('wiz.accountNameHint')} maxLength={200} />
+                </label>
+              </div>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  // Applied to the new account when the provider redirects back (see App).
+                  if (oauthName.trim()) sessionStorage.setItem(pendingAccountNameKey, oauthName.trim())
+                  else sessionStorage.removeItem(pendingAccountNameKey)
+                  void startOAuth(provider.id, undefined, discovery ? email.trim() : undefined)
+                }}
+              >
                 {t('wiz.oauthButton', { name: provider.name })}
               </button>
             </>
@@ -220,6 +238,7 @@ function PasswordForm({ provider, preset, discovery, initialEmail }: { provider:
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [senderName, setSenderName] = useState('')
+  const [accountName, setAccountName] = useState('')
   const [username, setUsername] = useState(discovery && discovery.username !== initialEmail ? discovery.username : '')
   const [imap, setImap] = useState<Endpoint>(discovery?.imap ?? preset?.imap ?? provider.imap)
   const [smtp, setSmtp] = useState<Endpoint>(discovery?.smtp ?? preset?.smtp ?? provider.smtp)
@@ -248,7 +267,7 @@ function PasswordForm({ provider, preset, discovery, initialEmail }: { provider:
 
   const body = () => ({
     provider: provider.id, email: email.trim(), username: (username || email).trim(), password, senderName,
-    displayName: email.trim(), imap, smtp, tlsCaPem: ca, allowSmtpError,
+    displayName: accountName.trim() || email.trim(), imap, smtp, tlsCaPem: ca, allowSmtpError,
   })
 
   const test = async () => {
@@ -302,6 +321,10 @@ function PasswordForm({ provider, preset, discovery, initialEmail }: { provider:
       <label>
         {t('wiz.displayName')}
         <input value={senderName} onChange={(e) => setSenderName(e.target.value)} maxLength={200} />
+      </label>
+      <label>
+        {t('wiz.accountName')}
+        <input value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={email.trim() || t('wiz.accountNameHint')} maxLength={200} />
       </label>
       <button type="button" className="link small" onClick={() => setAdvanced((v) => !v)} aria-expanded={advanced}>
         {t('wiz.advanced')}

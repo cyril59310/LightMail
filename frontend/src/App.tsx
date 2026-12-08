@@ -5,7 +5,7 @@ import { setLanguage, t, useLanguage } from './i18n'
 import { navigate, useRoute } from './router'
 import { loadAccounts, loadAll, loadFolders, setState, toast, useStore } from './store'
 import type { Me } from './types'
-import { AccountWizard } from './components/AccountWizard'
+import { AccountWizard, pendingAccountNameKey } from './components/AccountWizard'
 import { ComposerHost } from './components/Composer'
 import { ContactsPage } from './components/Contacts'
 import { ConfirmHost, Toasts } from './components/Dialogs'
@@ -107,10 +107,15 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     if (view !== 'oauth-result') return
     const q = route.query
+    const name = sessionStorage.getItem(pendingAccountNameKey)
+    sessionStorage.removeItem(pendingAccountNameKey)
     if (q.get('status') === 'ok') {
       toast(q.get('reauth') ? t('wiz.reauthOk') : t('wiz.added'), 'success')
       if (q.get('smtpError')) toast(t('oauth.smtpWarning', { err: q.get('smtpError')! }), 'error', { ttl: 12000 })
-      void Promise.allSettled([loadAccounts(), loadFolders()])
+      const id = q.get('account')
+      // Name chosen in the wizard: a re-authentication keeps the account's current name.
+      const rename = name && id && !q.get('reauth') ? api.patch(`/accounts/${id}`, { displayName: name }).catch(() => {}) : Promise.resolve()
+      void rename.then(() => Promise.allSettled([loadAccounts(), loadFolders()]))
       navigate('settings/accounts?id=' + (q.get('account') ?? ''), true)
     } else {
       const code = q.get('code') ?? 'generic'

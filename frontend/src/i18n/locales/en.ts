@@ -250,6 +250,8 @@ const en: Dict = {
   'wiz.password': 'Password',
   'wiz.appPassword': 'App password',
   'wiz.displayName': 'Sender name',
+  'wiz.accountName': 'Account name (optional)',
+  'wiz.accountNameHint': 'E.g. Personal, Work…',
   'wiz.advanced': 'Advanced settings',
   'wiz.username': 'Username',
   'wiz.imap': 'IMAP server (incoming)',

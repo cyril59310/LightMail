@@ -259,6 +259,8 @@ const fr = {
   'wiz.password': 'Mot de passe',
   'wiz.appPassword': "Mot de passe d'application",
   'wiz.displayName': "Nom de l'expéditeur",
+  'wiz.accountName': 'Nom du compte (facultatif)',
+  'wiz.accountNameHint': 'Ex. : Perso, Travail…',
   'wiz.advanced': 'Paramètres avancés',
   'wiz.username': "Nom d'utilisateur",
   'wiz.imap': 'Serveur IMAP (réception)',

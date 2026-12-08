@@ -1614,6 +1614,9 @@ input[type='checkbox'] {
   flex-direction: column;
   gap: 12px;
 }
+.oauth-name {
+  margin-bottom: 12px;
+}
 .grid2,
 .grid3 {
   display: grid;
