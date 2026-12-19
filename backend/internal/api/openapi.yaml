@@ -168,7 +168,7 @@ components:
         priority: { type: integer }
         snippet: { type: string }
         bodyFetched: { type: boolean }
-        keywords: { type: array, items: { type: string }, description: "IMAP keywords of the message; a label is on it when its keyword is here (case-insensitive)" }
+        keywords: { type: array, items: { type: string }, description: "IMAP keywords of the message, plus those kept in LightMail only when the server cannot store them (Outlook); a label is on it when its keyword is here (case-insensitive)" }
     Label:
       type: object
       properties:

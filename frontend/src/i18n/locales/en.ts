@@ -307,7 +307,7 @@ const en: Dict = {
   'set.accounts': 'Accounts',
   'set.labels': 'Labels',
   'label.title': 'Labels',
-  'label.hint': 'Labels sort your messages without moving them. They are stored on the mail server (IMAP keywords), so other mail apps such as Thunderbird see them too.',
+  'label.hint': 'Labels sort your messages without moving them. They are stored on the mail server (IMAP keywords), so other mail apps such as Thunderbird see them too. When the server cannot store them (Outlook / Microsoft 365), they are kept in LightMail only.',
   'label.new': 'Create',
   'label.name': 'Label name',
   'label.color': 'Color',
