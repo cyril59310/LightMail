@@ -1264,33 +1264,49 @@ func TestLabelsOverHTTP(t *testing.T) {
 	}
 }
 
-// Outlook / Microsoft 365 refuse new IMAP keywords: putting a label fails
-// with an explicit error (not a bare 502) and nothing changes locally.
+// Outlook / Microsoft 365 refuse new IMAP keywords: the label is then kept in
+// LightMail only. It shows on the message and in the label view, survives
+// synchronisation (which rewrites the server's keywords) and can be taken off.
 func TestLabelOnServerWithoutKeywords(t *testing.T) {
 	e := startE2E(t)
 	e.imap.NoKeywords.Store(true)
 	c := e.client()
 	c.login("admin", adminPassword)
 	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Devis", "corps", time.Now()))
-	e.addAccount(c)
+	acc := e.addAccount(c)
 	id := int64(e.waitInbox(c, 1)[0]["id"].(float64))
 
 	_, b := c.do("POST", "/api/v1/labels", map[string]string{"name": "Travail", "color": "#2563eb"})
 	label := decode[struct{ ID int64 }](t, b)
 	resp, b := c.do("POST", "/api/v1/messages/actions", map[string]any{"ids": []int64{id}, "action": "label", "labelId": label.ID})
-	if resp.StatusCode != 422 {
-		t.Fatalf("status %d, want 422: %s", resp.StatusCode, b)
+	if resp.StatusCode != 200 {
+		t.Fatalf("label: %d %s", resp.StatusCode, b)
 	}
-	got := decode[struct {
-		OK    []int64
-		Code  string
-		Error struct{ Code, Message string }
-	}](t, b)
-	if len(got.OK) != 0 || got.Code != "labels_unsupported" || got.Error.Code != "labels_unsupported" || got.Error.Message == "" {
-		t.Errorf("response: %s", b)
+	if got := decode[struct{ OK []int64 }](t, b); len(got.OK) != 1 {
+		t.Fatalf("label response: %s", b)
 	}
-	_, b = c.do("GET", fmt.Sprintf("/api/v1/messages?view=label&labelId=%d", label.ID), nil)
-	if items := decode[struct{ Items []map[string]any }](t, b).Items; len(items) != 0 {
-		t.Errorf("message labelled locally anyway: %v", items)
+	view := fmt.Sprintf("/api/v1/messages?view=label&labelId=%d", label.ID)
+	labelled := func() []map[string]any {
+		_, b := c.do("GET", view, nil)
+		return decode[struct{ Items []map[string]any }](t, b).Items
+	}
+	if items := labelled(); len(items) != 1 || fmt.Sprint(items[0]["keywords"]) != "[travail]" {
+		t.Fatalf("label view: %v", items)
+	}
+
+	// A synchronisation does not take the local label off.
+	e.imap.Deliver("alice@test", "INBOX", testmail.Message("bob@test", "alice@test", "Relance", "corps", time.Now().Add(time.Second)))
+	c.do("POST", fmt.Sprintf("/api/v1/accounts/%d/sync", int64(acc["id"].(float64))), nil)
+	e.waitInbox(c, 2)
+	if items := labelled(); len(items) != 1 {
+		t.Fatalf("label lost after sync: %v", items)
+	}
+
+	resp, b = c.do("POST", "/api/v1/messages/actions", map[string]any{"ids": []int64{id}, "action": "unlabel", "labelId": label.ID})
+	if resp.StatusCode != 200 {
+		t.Fatalf("unlabel: %d %s", resp.StatusCode, b)
+	}
+	if items := labelled(); len(items) != 0 {
+		t.Fatalf("still labelled: %v", items)
 	}
 }

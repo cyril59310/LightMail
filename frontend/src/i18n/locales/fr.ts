@@ -318,7 +318,7 @@ const fr = {
   'set.accounts': 'Comptes',
   'set.labels': 'Étiquettes',
   'label.title': 'Étiquettes',
-  'label.hint': 'Les étiquettes servent à classer vos messages sans les déplacer. Elles sont enregistrées sur le serveur de messagerie (mots-clés IMAP) : un autre logiciel de messagerie, comme Thunderbird, les voit aussi.',
+  'label.hint': 'Les étiquettes servent à classer vos messages sans les déplacer. Elles sont enregistrées sur le serveur de messagerie (mots-clés IMAP) : un autre logiciel de messagerie, comme Thunderbird, les voit aussi. Quand le serveur ne le permet pas (Outlook / Microsoft 365), elles sont enregistrées dans LightMail uniquement.',
   'label.new': 'Créer',
   'label.name': 'Nom de l’étiquette',
   'label.color': 'Couleur',

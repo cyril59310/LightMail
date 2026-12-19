@@ -63,10 +63,10 @@ func TestLabels(t *testing.T) {
 	}
 
 	third := mustMessage(t, db, f.ID, 3)
-	if err := db.SetMessageKeyword(ctx, third.ID, "travail", true); err != nil {
+	if err := db.SetMessageKeyword(ctx, third.ID, "travail", true, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetMessageKeyword(ctx, list[0].ID, "TRAVAIL", false); err != nil {
+	if err := db.SetMessageKeyword(ctx, list[0].ID, "TRAVAIL", false, false); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := db.MessagesWithKeyword(ctx, u.ID, "travail", 0, 10)
