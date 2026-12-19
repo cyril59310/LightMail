@@ -35,7 +35,8 @@ type Message struct {
 	Answered       bool      `json:"answered"`
 	Draft          bool      `json:"draft"`
 	Forwarded      bool      `json:"forwarded"`
-	Keywords       string    `json:"-"`
+	Keywords       string    `json:"-"` // on the server (written by synchronisation)
+	LocalKeywords  string    `json:"-"` // in LightMail only: servers that cannot store keywords
 	HasAttachments bool      `json:"hasAttachments"`
 	Priority       int       `json:"priority"`
 	Snippet        string    `json:"snippet"`
@@ -43,7 +44,8 @@ type Message struct {
 	Structure      string    `json:"-"`
 	BodyFetched    bool      `json:"bodyFetched"`
 
-	// KeywordList is Keywords as a list, for clients (labels are keywords).
+	// KeywordList is Keywords and LocalKeywords as a list, for clients
+	// (labels are keywords).
 	KeywordList []string `json:"keywords"`
 
 	// Populated on insert only.
@@ -67,7 +69,7 @@ type Attachment struct {
 	BlobSHA256  string `json:"-"`
 }
 
-const messageCols = `m.id,m.account_id,m.folder_id,m.uid,m.message_id,m.in_reply_to,m.refs,m.thread_id,m.subject,m.from_name,m.from_addr,m.to_json,m.cc_json,m.bcc_json,m.reply_to_json,m.date,m.internal_date,m.size,m.seen,m.flagged,m.answered,m.draft,m.forwarded,m.keywords,m.has_attachments,m.priority,m.snippet,m.modseq,m.structure,m.body_fetched`
+const messageCols = `m.id,m.account_id,m.folder_id,m.uid,m.message_id,m.in_reply_to,m.refs,m.thread_id,m.subject,m.from_name,m.from_addr,m.to_json,m.cc_json,m.bcc_json,m.reply_to_json,m.date,m.internal_date,m.size,m.seen,m.flagged,m.answered,m.draft,m.forwarded,m.keywords,m.local_keywords,m.has_attachments,m.priority,m.snippet,m.modseq,m.structure,m.body_fetched`
 
 func scanMessage(s scanner) (*Message, error) {
 	var m Message
@@ -75,12 +77,17 @@ func scanMessage(s scanner) (*Message, error) {
 	var seen, flagged, answered, draft, fwd, att, body int
 	err := s.Scan(&m.ID, &m.AccountID, &m.FolderID, &m.UID, &m.MessageID, &m.InReplyTo, &m.References, &m.ThreadID, &m.Subject,
 		&m.From.Name, &m.From.Addr, &to, &cc, &bcc, &rt, &m.Date, &m.InternalDate, &m.Size, &seen, &flagged, &answered, &draft, &fwd,
-		&m.Keywords, &att, &m.Priority, &m.Snippet, &m.ModSeq, &m.Structure, &body)
+		&m.Keywords, &m.LocalKeywords, &att, &m.Priority, &m.Snippet, &m.ModSeq, &m.Structure, &body)
 	if err != nil {
 		return nil, notFound(err)
 	}
 	m.Seen, m.Flagged, m.Answered, m.Draft, m.Forwarded, m.HasAttachments, m.BodyFetched = seen == 1, flagged == 1, answered == 1, draft == 1, fwd == 1, att == 1, body == 1
 	m.KeywordList = strings.Fields(m.Keywords)
+	for _, k := range strings.Fields(m.LocalKeywords) {
+		if !HasKeyword(m.Keywords, k) {
+			m.KeywordList = append(m.KeywordList, k)
+		}
+	}
 	_ = json.Unmarshal([]byte(to), &m.To)
 	_ = json.Unmarshal([]byte(cc), &m.Cc)
 	_ = json.Unmarshal([]byte(bcc), &m.Bcc)

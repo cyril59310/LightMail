@@ -178,39 +178,87 @@ func (e *Engine) Apply(ctx context.Context, userID int64, msgs []*store.Message,
 }
 
 // SetKeyword adds (or removes) an IMAP keyword, such as a label, on messages:
-// on the server first, then locally.
+// on the server first, then locally. A server that cannot store the keyword
+// for good (Outlook / Microsoft 365) gets nothing: the keyword is then kept
+// in LightMail only (messages.local_keywords).
 func (e *Engine) SetKeyword(ctx context.Context, userID int64, msgs []*store.Message, keyword string, add bool) *ActionResult {
 	return e.perFolder(ctx, userID, msgs, func(f *store.Folder, msgs []*store.Message, _ map[int64]int64) error {
-		var todo []*store.Message
-		uids := []uint32{}
-		for _, m := range msgs {
-			if store.HasKeyword(m.Keywords, keyword) != add {
-				todo = append(todo, m)
-				uids = append(uids, m.UID)
-			}
+		if add {
+			return e.addKeyword(ctx, f, msgs, keyword)
 		}
-		if len(todo) == 0 {
+		return e.removeKeyword(ctx, f, msgs, keyword)
+	})
+}
+
+func (e *Engine) addKeyword(ctx context.Context, f *store.Folder, msgs []*store.Message, keyword string) error {
+	var todo []*store.Message
+	uids := []uint32{}
+	for _, m := range msgs {
+		if !store.HasKeyword(m.Keywords, keyword) && !store.HasKeyword(m.LocalKeywords, keyword) {
+			todo = append(todo, m)
+			uids = append(uids, m.UID)
+		}
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	local := false
+	err := e.WithConn(ctx, f.AccountID, func(c *imapx.Client) error {
+		if err := c.SelectIfNeeded(f.Name); err != nil {
+			return err
+		}
+		if !c.AcceptsKeyword(keyword) {
+			local = true
 			return nil
 		}
+		return c.SetFlags(imapx.UIDSetOf(uids), true, imap.Flag(keyword))
+	})
+	if err != nil {
+		return err
+	}
+	for _, m := range todo {
+		if err := e.db.SetMessageKeyword(ctx, m.ID, keyword, true, local); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// removeKeyword takes the keyword off the server where it is stored there,
+// and off the local copy in any case.
+func (e *Engine) removeKeyword(ctx context.Context, f *store.Folder, msgs []*store.Message, keyword string) error {
+	var onServer []uint32
+	for _, m := range msgs {
+		if store.HasKeyword(m.Keywords, keyword) {
+			onServer = append(onServer, m.UID)
+		}
+	}
+	if len(onServer) > 0 {
 		err := e.WithConn(ctx, f.AccountID, func(c *imapx.Client) error {
 			if err := c.SelectIfNeeded(f.Name); err != nil {
 				return err
 			}
-			if add && !c.AcceptsKeyword(keyword) {
-				return imapx.ErrKeywordsUnsupported
-			}
-			return c.SetFlags(imapx.UIDSetOf(uids), add, imap.Flag(keyword))
+			return c.SetFlags(imapx.UIDSetOf(onServer), false, imap.Flag(keyword))
 		})
 		if err != nil {
 			return err
 		}
-		for _, m := range todo {
-			if err := e.db.SetMessageKeyword(ctx, m.ID, keyword, add); err != nil {
+	}
+	for _, m := range msgs {
+		for _, local := range []bool{false, true} {
+			list := m.Keywords
+			if local {
+				list = m.LocalKeywords
+			}
+			if !store.HasKeyword(list, keyword) {
+				continue
+			}
+			if err := e.db.SetMessageKeyword(ctx, m.ID, keyword, false, local); err != nil {
 				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // perFolder runs fn on the messages of each folder, then tells the clients

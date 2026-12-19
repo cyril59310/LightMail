@@ -63,10 +63,10 @@ func TestLabels(t *testing.T) {
 	}
 
 	third := mustMessage(t, db, f.ID, 3)
-	if err := db.SetMessageKeyword(ctx, third.ID, "travail", true); err != nil {
+	if err := db.SetMessageKeyword(ctx, third.ID, "travail", true, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetMessageKeyword(ctx, list[0].ID, "TRAVAIL", false); err != nil {
+	if err := db.SetMessageKeyword(ctx, list[0].ID, "TRAVAIL", false, false); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := db.MessagesWithKeyword(ctx, u.ID, "travail", 0, 10)
@@ -119,9 +119,9 @@ func TestProtectedLabels(t *testing.T) {
 	if err != nil || len(prot) != 1 || prot[0] != "garder" {
 		t.Fatalf("protected keywords: %v %v", prot, err)
 	}
-	msgs := []*Message{{ID: 1, Keywords: "autre"}, {ID: 2, Keywords: "Garder autre"}, {ID: 3}}
+	msgs := []*Message{{ID: 1, Keywords: "autre"}, {ID: 2, Keywords: "Garder autre"}, {ID: 3}, {ID: 4, LocalKeywords: "garder"}}
 	kept, skipped := WithoutProtected(msgs, prot)
-	if len(kept) != 2 || kept[0].ID != 1 || kept[1].ID != 3 || len(skipped) != 1 || skipped[0] != 2 {
+	if len(kept) != 2 || kept[0].ID != 1 || kept[1].ID != 3 || len(skipped) != 2 || skipped[0] != 2 || skipped[1] != 4 {
 		t.Fatalf("kept %v skipped %v", kept, skipped)
 	}
 

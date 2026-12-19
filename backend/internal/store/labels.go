@@ -189,10 +189,16 @@ func HasKeyword(list, kw string) bool {
 	return false
 }
 
-// SetMessageKeyword adds or removes one keyword in the local copy of a message.
-func (db *DB) SetMessageKeyword(ctx context.Context, id int64, kw string, add bool) error {
+// SetMessageKeyword adds or removes one keyword in the local copy of a
+// message: the server's keywords, or with local the keywords kept in
+// LightMail only (servers that cannot store them).
+func (db *DB) SetMessageKeyword(ctx context.Context, id int64, kw string, add, local bool) error {
+	col := "keywords"
+	if local {
+		col = "local_keywords"
+	}
 	var list string
-	if err := db.W.QueryRowContext(ctx, `SELECT keywords FROM messages WHERE id=?`, id).Scan(&list); err != nil {
+	if err := db.W.QueryRowContext(ctx, `SELECT `+col+` FROM messages WHERE id=?`, id).Scan(&list); err != nil {
 		return notFound(err)
 	}
 	kws := slices.DeleteFunc(strings.Fields(list), func(k string) bool { return strings.EqualFold(k, kw) })
@@ -200,7 +206,7 @@ func (db *DB) SetMessageKeyword(ctx context.Context, id int64, kw string, add bo
 		kws = append(kws, kw)
 	}
 	slices.Sort(kws)
-	_, err := db.W.ExecContext(ctx, `UPDATE messages SET keywords=? WHERE id=?`, strings.Join(kws, " "), id)
+	_, err := db.W.ExecContext(ctx, `UPDATE messages SET `+col+`=? WHERE id=?`, strings.Join(kws, " "), id)
 	return err
 }
 
@@ -223,13 +229,14 @@ func (db *DB) ProtectedKeywords(ctx context.Context, userID int64) ([]string, er
 }
 
 // WithoutProtected splits msgs into those carrying none of the protected
-// keywords (kept) and the ids of the others (skipped).
+// keywords (kept) and the ids of the others (skipped). A keyword counts
+// whether it is stored on the server or in LightMail only.
 func WithoutProtected(msgs []*Message, protected []string) (kept []*Message, skipped []int64) {
 	if len(protected) == 0 {
 		return msgs, nil
 	}
 	for _, m := range msgs {
-		if slices.ContainsFunc(protected, func(kw string) bool { return HasKeyword(m.Keywords, kw) }) {
+		if slices.ContainsFunc(protected, func(kw string) bool { return HasKeyword(m.Keywords, kw) || HasKeyword(m.LocalKeywords, kw) }) {
 			skipped = append(skipped, m.ID)
 		} else {
 			kept = append(kept, m)
@@ -238,9 +245,14 @@ func WithoutProtected(msgs []*Message, protected []string) (kept []*Message, ski
 	return kept, skipped
 }
 
-// keywordCond is the SQL condition "message m carries the keyword", with its argument.
+// hasKeywordsCond is the SQL condition "message m carries some keyword",
+// which skips most messages before keywordCond.
+const hasKeywordsCond = "(m.keywords<>'' OR m.local_keywords<>'')"
+
+// keywordCond is the SQL condition "message m carries the keyword" (on the
+// server or locally), with its argument.
 func keywordCond(kw string) (string, any) {
-	return "instr(' ' || lower(m.keywords) || ' ', ?) > 0", " " + strings.ToLower(kw) + " "
+	return "instr(' ' || lower(m.keywords) || ' ' || lower(m.local_keywords) || ' ', ?) > 0", " " + strings.ToLower(kw) + " "
 }
 
 // MessagesWithKeyword returns, by increasing id, up to limit messages of
@@ -248,7 +260,7 @@ func keywordCond(kw string) (string, any) {
 func (db *DB) MessagesWithKeyword(ctx context.Context, userID int64, kw string, afterID int64, limit int) ([]*Message, error) {
 	cond, arg := keywordCond(kw)
 	rows, err := db.R.QueryContext(ctx, `SELECT `+messageCols+` FROM messages m JOIN accounts a ON a.id=m.account_id
-		WHERE a.user_id=? AND m.id>? AND m.keywords<>'' AND `+cond+` ORDER BY m.id LIMIT ?`, userID, afterID, arg, limit)
+		WHERE a.user_id=? AND m.id>? AND `+hasKeywordsCond+` AND `+cond+` ORDER BY m.id LIMIT ?`, userID, afterID, arg, limit)
 	if err != nil {
 		return nil, err
 	}
