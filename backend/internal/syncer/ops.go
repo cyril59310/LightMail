@@ -164,6 +164,9 @@ type ActionResult struct {
 	Failed map[int64]string `json:"failed,omitempty"`
 	// Code identifies a known cause of failure (CodeLabelsUnsupported).
 	Code string `json:"code,omitempty"`
+	// Skipped lists the messages left alone because they carry a protected
+	// label (set by the API on bulk deletions, never by the engine).
+	Skipped []int64 `json:"skipped,omitempty"`
 }
 
 // Apply performs an action on messages (grouped by folder) on the server

@@ -152,6 +152,8 @@ export interface Label {
   name: string
   color: string
   keyword: string
+  /** Messages carrying it are skipped by "delete all" and by deleting several messages. */
+  protected: boolean
 }
 
 export interface Attachment {

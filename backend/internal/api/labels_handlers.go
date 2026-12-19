@@ -17,7 +17,8 @@ import (
 
 type labelInput struct {
 	Name  string `json:"name"`
-	Color string `json:"color"`
+	Color     string `json:"color"`
+	Protected bool   `json:"protected"`
 }
 
 var labelColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -32,7 +33,7 @@ func validLabel(w http.ResponseWriter, in labelInput) (*store.Label, bool) {
 		badRequest(w, "the color must be #rrggbb")
 		return nil, false
 	}
-	return &store.Label{Name: name, Color: strings.ToLower(in.Color)}, true
+	return &store.Label{Name: name, Color: strings.ToLower(in.Color), Protected: in.Protected}, true
 }
 
 func (s *Server) labelError(w http.ResponseWriter, r *http.Request, err error) {

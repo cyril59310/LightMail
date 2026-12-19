@@ -566,6 +566,20 @@ func (s *Server) messageActions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Deleting several messages at once leaves those with a protected label;
+	// one message alone is deleted all the same, so that it stays possible.
+	var skipped []int64
+	if (req.Action == syncer.ActTrash || req.Action == syncer.ActDelete) && len(msgs) > 1 {
+		protected, err := s.DB.ProtectedKeywords(r.Context(), u.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if msgs, skipped = store.WithoutProtected(msgs, protected); len(msgs) == 0 {
+			writeJSON(w, http.StatusOK, &syncer.ActionResult{OK: []int64{}, Skipped: skipped})
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
 	var res *syncer.ActionResult
@@ -574,6 +588,7 @@ func (s *Server) messageActions(w http.ResponseWriter, r *http.Request) {
 	} else {
 		res = s.Engine.Apply(ctx, u.ID, msgs, req.Action, req.FolderID)
 	}
+	res.Skipped = skipped
 	if len(res.OK) > 0 {
 		writeJSON(w, http.StatusOK, res)
 		return
@@ -596,7 +611,8 @@ func (s *Server) messageActions(w http.ResponseWriter, r *http.Request) {
 // deleteAllMessages deletes every message of a view without the client listing
 // them: a folder (folderId) or a unified view (role). Messages go to the trash,
 // or are deleted for good when they already are in it, like the "trash" action.
-// Only messages already synchronised locally are affected.
+// Only messages already synchronised locally are affected, and messages that
+// carry a protected label are left alone (counted as "skipped").
 func (s *Server) deleteAllMessages(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		FolderID int64  `json:"folderId"`
@@ -627,10 +643,15 @@ func (s *Server) deleteAllMessages(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, store.ErrNotFound)
 		return
 	}
+	protected, err := s.DB.ProtectedKeywords(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
 	const batch = 500
-	deleted, failed, firstErr := 0, 0, ""
+	deleted, failed, skipped, firstErr := 0, 0, 0, ""
 	for _, fid := range folders {
 		var after int64
 		for {
@@ -643,6 +664,11 @@ func (s *Server) deleteAllMessages(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			after = msgs[len(msgs)-1].ID
+			msgs, left := store.WithoutProtected(msgs, protected)
+			skipped += len(left)
+			if len(msgs) == 0 {
+				continue // the whole batch is protected
+			}
 			res := s.Engine.Apply(ctx, u.ID, msgs, syncer.ActTrash, 0)
 			deleted += len(res.OK)
 			failed += len(res.Failed)
@@ -660,7 +686,7 @@ func (s *Server) deleteAllMessages(w http.ResponseWriter, r *http.Request) {
 	if deleted == 0 && failed > 0 {
 		status = http.StatusBadGateway
 	}
-	writeJSON(w, status, map[string]any{"deleted": deleted, "failed": failed, "error": firstErr})
+	writeJSON(w, status, map[string]any{"deleted": deleted, "failed": failed, "skipped": skipped, "error": firstErr})
 }
 
 // ---- folders -----------------------------------------------------------

@@ -114,17 +114,27 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
   )
 }
 
+function ProtectedCheck({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="check small" title={t('label.protectedHint')}>
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /> {t('label.protect')}
+    </label>
+  )
+}
+
 function LabelRow({ label }: { label: Label }) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(label.name)
   const [color, setColor] = useState(label.color)
+  const [isProtected, setProtected] = useState(label.protected)
   useEffect(() => {
     setName(label.name)
     setColor(label.color)
+    setProtected(label.protected)
   }, [label])
   const save = async (e: FormEvent) => {
     e.preventDefault()
-    if (await updateLabel(label, { name: name.trim(), color })) setEditing(false)
+    if (await updateLabel(label, { name: name.trim(), color, protected: isProtected })) setEditing(false)
   }
   if (!editing) {
     return (
@@ -133,6 +143,11 @@ function LabelRow({ label }: { label: Label }) {
         <a className="grow ellipsis" href={href('label/' + label.id)}>
           {label.name}
         </a>
+        {label.protected && (
+          <span className="label-protected" title={t('label.protectedHint')} aria-label={t('label.protected')}>
+            <Icon name="shield" size={14} />
+          </span>
+        )}
         <button className="icon-btn small" onClick={() => setEditing(true)} title={t('label.edit')} aria-label={t('label.edit')}>
           <Icon name="edit" size={15} />
         </button>
@@ -147,6 +162,7 @@ function LabelRow({ label }: { label: Label }) {
       <form className="label-form" onSubmit={(e) => void save(e)}>
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required aria-label={t('label.name')} />
         <ColorPicker value={color} onChange={setColor} />
+        <ProtectedCheck value={isProtected} onChange={setProtected} />
         <div className="row end gap">
           <button type="button" className="btn" onClick={() => setEditing(false)}>
             {t('act.cancel')}
@@ -165,12 +181,14 @@ export function LabelSettings() {
   const labels = useStore((s) => s.labels)
   const [name, setName] = useState('')
   const [color, setColor] = useState(() => nextLabelColor(labels))
+  const [isProtected, setProtected] = useState(false)
   const add = async (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    const l = await createLabel(name.trim(), color)
+    const l = await createLabel(name.trim(), color, isProtected)
     if (l) {
       setName('')
+      setProtected(false)
       setColor(nextLabelColor([...labels, l]))
     }
   }
@@ -185,6 +203,7 @@ export function LabelSettings() {
           </button>
         </div>
         <ColorPicker value={color} onChange={setColor} />
+        <ProtectedCheck value={isProtected} onChange={setProtected} />
       </form>
       {labels.length ? (
         <ul className="label-list">
