@@ -2523,6 +2523,10 @@ legend {
 .label-row a:hover {
   text-decoration: underline;
 }
+.label-row .label-protected {
+  display: inline-flex;
+  color: var(--muted);
+}
 .label-row.editing {
   display: block;
   padding: 12px 4px;

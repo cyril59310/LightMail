@@ -18,6 +18,8 @@ type Label struct {
 	Name      string `json:"name"`
 	Color     string `json:"color"`
 	Keyword   string `json:"keyword"`
+	// Protected keeps the messages carrying the label out of bulk deletions.
+	Protected bool  `json:"protected"`
 	CreatedAt int64  `json:"createdAt"`
 	UpdatedAt int64  `json:"updatedAt"`
 }
@@ -28,11 +30,11 @@ const MaxLabels = 200
 // ErrLabelLimit is returned when the user has too many labels.
 var ErrLabelLimit = errors.New("too many labels")
 
-const labelCols = `id,user_id,name,color,keyword,created_at,updated_at`
+const labelCols = `id,user_id,name,color,keyword,protected,created_at,updated_at`
 
 func scanLabel(s scanner) (*Label, error) {
 	var l Label
-	err := s.Scan(&l.ID, &l.UserID, &l.Name, &l.Color, &l.Keyword, &l.CreatedAt, &l.UpdatedAt)
+	err := s.Scan(&l.ID, &l.UserID, &l.Name, &l.Color, &l.Keyword, &l.Protected, &l.CreatedAt, &l.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -88,8 +90,8 @@ func (db *DB) CreateLabel(ctx context.Context, l *Label) error {
 	rows.Close()
 	l.Keyword = LabelKeyword(l.Name, used)
 	t := now()
-	res, err := db.W.ExecContext(ctx, `INSERT INTO labels(user_id,name,color,keyword,created_at,updated_at) VALUES(?,?,?,?,?,?)`,
-		l.UserID, l.Name, l.Color, l.Keyword, t, t)
+	res, err := db.W.ExecContext(ctx, `INSERT INTO labels(user_id,name,color,keyword,protected,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`,
+		l.UserID, l.Name, l.Color, l.Keyword, l.Protected, t, t)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return ErrConflict
@@ -101,10 +103,10 @@ func (db *DB) CreateLabel(ctx context.Context, l *Label) error {
 	return nil
 }
 
-// UpdateLabel renames or recolours a label of the user (the keyword stays).
+// UpdateLabel renames, recolours or (un)protects a label of the user (the keyword stays).
 func (db *DB) UpdateLabel(ctx context.Context, l *Label) error {
 	t := now()
-	res, err := db.W.ExecContext(ctx, `UPDATE labels SET name=?, color=?, updated_at=? WHERE id=? AND user_id=?`, l.Name, l.Color, t, l.ID, l.UserID)
+	res, err := db.W.ExecContext(ctx, `UPDATE labels SET name=?, color=?, protected=?, updated_at=? WHERE id=? AND user_id=?`, l.Name, l.Color, l.Protected, t, l.ID, l.UserID)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return ErrConflict
@@ -200,6 +202,40 @@ func (db *DB) SetMessageKeyword(ctx context.Context, id int64, kw string, add bo
 	slices.Sort(kws)
 	_, err := db.W.ExecContext(ctx, `UPDATE messages SET keywords=? WHERE id=?`, strings.Join(kws, " "), id)
 	return err
+}
+
+// ProtectedKeywords returns the keywords of the user's protected labels.
+func (db *DB) ProtectedKeywords(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := db.R.QueryContext(ctx, `SELECT keyword FROM labels WHERE user_id=? AND protected<>0`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// WithoutProtected splits msgs into those carrying none of the protected
+// keywords (kept) and the ids of the others (skipped).
+func WithoutProtected(msgs []*Message, protected []string) (kept []*Message, skipped []int64) {
+	if len(protected) == 0 {
+		return msgs, nil
+	}
+	for _, m := range msgs {
+		if slices.ContainsFunc(protected, func(kw string) bool { return HasKeyword(m.Keywords, kw) }) {
+			skipped = append(skipped, m.ID)
+		} else {
+			kept = append(kept, m)
+		}
+	}
+	return kept, skipped
 }
 
 // keywordCond is the SQL condition "message m carries the keyword", with its argument.

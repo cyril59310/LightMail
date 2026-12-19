@@ -43,9 +43,9 @@ export function labelErrorText(e: unknown): string {
 }
 
 /** Creates a label; returns it, or null after showing the error. */
-export async function createLabel(name: string, color: string): Promise<Label | null> {
+export async function createLabel(name: string, color: string, isProtected = false): Promise<Label | null> {
   try {
-    const l = await api.post<Label>('/labels', { name, color })
+    const l = await api.post<Label>('/labels', { name, color, protected: isProtected })
     setState((s) => ({ labels: [...s.labels, l].sort((a, b) => a.name.localeCompare(b.name)) }))
     return l
   } catch (e) {
@@ -54,10 +54,10 @@ export async function createLabel(name: string, color: string): Promise<Label | 
   }
 }
 
-/** Renames or recolours a label; returns false after showing the error. */
-export async function updateLabel(l: Label, patch: { name?: string; color?: string }): Promise<boolean> {
+/** Renames, recolours or (un)protects a label; returns false after showing the error. */
+export async function updateLabel(l: Label, patch: { name?: string; color?: string; protected?: boolean }): Promise<boolean> {
   try {
-    const saved = await api.put<Label>(`/labels/${l.id}`, { name: patch.name ?? l.name, color: patch.color ?? l.color })
+    const saved = await api.put<Label>(`/labels/${l.id}`, { name: patch.name ?? l.name, color: patch.color ?? l.color, protected: patch.protected ?? l.protected })
     setState((s) => ({ labels: s.labels.map((x) => (x.id === l.id ? saved : x)).sort((a, b) => a.name.localeCompare(b.name)) }))
     return true
   } catch (e) {

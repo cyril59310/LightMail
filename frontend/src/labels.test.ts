@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { hasLabel, LABEL_COLORS, labelsOf, nextLabelColor, withLabel } from './labels'
 import type { Label } from './types'
 
-const work: Label = { id: 1, name: 'Travail', color: '#2563eb', keyword: 'travail' }
-const home: Label = { id: 2, name: 'Maison', color: '#16a34a', keyword: 'maison' }
+const work: Label = { id: 1, name: 'Travail', color: '#2563eb', keyword: 'travail', protected: false }
+const home: Label = { id: 2, name: 'Maison', color: '#16a34a', keyword: 'maison', protected: false }
 
 describe('labels', () => {
   it('matches keywords without case', () => {

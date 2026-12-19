@@ -20,6 +20,13 @@ interface Result {
   failed?: Record<string, string>
   /** Known cause of the failures, e.g. "labels_unsupported" (Outlook). */
   code?: string
+  /** Messages left alone because they carry a protected label (bulk deletions). */
+  skipped?: number[]
+}
+
+/** Tells the user that messages with a protected label were kept. */
+function toastSkipped(n: number | undefined) {
+  if (n) toast(t('act.protectedSkipped', { n }))
 }
 
 /** Message shown when an action failed (all or part of the messages). */
@@ -64,6 +71,7 @@ export async function runAction(msgs: Message[], action: Action, folderId?: numb
     const r = await api.post<Result>('/messages/actions', actionBody(msgs.map((m) => m.id), action, folderId))
     const failed = Object.values(r.failed ?? {})
     if (failed.length) toast(failureMessage(r.code, failed[0]), 'error')
+    else toastSkipped(r.skipped?.length)
     void loadCounters().catch(() => {})
     void loadFolders().catch(() => {})
     if (!inPlaceActions.includes(action)) bumpLists()
@@ -104,6 +112,7 @@ export async function runActionIds(ids: number[], action: Action, folderId?: num
     const r = await api.post<Result>('/messages/actions', actionBody(ids, action, folderId))
     const failed = Object.values(r.failed ?? {})
     if (failed.length) toast(failureMessage(r.code, failed[0]), 'error')
+    else toastSkipped(r.skipped?.length)
     bumpLists()
     void loadCounters().catch(() => {})
     return failed.length === 0
@@ -124,8 +133,9 @@ export async function deleteAll(target: { folderId: number } | { role: string },
   const message = t(permanent ? 'list.deleteAllForeverConfirm' : 'list.deleteAllConfirm', { name })
   if (!(await confirmDialog(message, { danger: true, confirmLabel: permanent ? t('act.deleteForever') : t('list.deleteAll') }))) return false
   try {
-    const r = await api.post<{ deleted: number; failed: number; error: string }>('/messages/delete-all', target)
+    const r = await api.post<{ deleted: number; failed: number; skipped?: number; error: string }>('/messages/delete-all', target)
     if (r.failed) toast(t('list.deleteAllPartial', { n: r.deleted, failed: r.failed, err: r.error }), 'error')
+    else if (r.skipped) toast(t('list.deleteAllProtected', { n: r.deleted, kept: r.skipped }))
     else toast(t('list.deleteAllDone', { n: r.deleted }))
     return r.deleted > 0
   } catch (e) {

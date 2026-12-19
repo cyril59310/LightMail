@@ -102,3 +102,38 @@ func mustMessage(t *testing.T, db *DB, folderID int64, uid uint32) *Message {
 	t.Fatalf("no message uid %d", uid)
 	return nil
 }
+
+func TestProtectedLabels(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	u, _, _ := seedAccount(t, db)
+
+	keep := &Label{UserID: u.ID, Name: "Garder", Color: "#16a34a", Protected: true}
+	other := &Label{UserID: u.ID, Name: "Autre", Color: "#2563eb"}
+	for _, l := range []*Label{keep, other} {
+		if err := db.CreateLabel(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prot, err := db.ProtectedKeywords(ctx, u.ID)
+	if err != nil || len(prot) != 1 || prot[0] != "garder" {
+		t.Fatalf("protected keywords: %v %v", prot, err)
+	}
+	msgs := []*Message{{ID: 1, Keywords: "autre"}, {ID: 2, Keywords: "Garder autre"}, {ID: 3}}
+	kept, skipped := WithoutProtected(msgs, prot)
+	if len(kept) != 2 || kept[0].ID != 1 || kept[1].ID != 3 || len(skipped) != 1 || skipped[0] != 2 {
+		t.Fatalf("kept %v skipped %v", kept, skipped)
+	}
+
+	// Taking the protection off keeps the keyword and empties the list.
+	keep.Protected = false
+	if err := db.UpdateLabel(ctx, keep); err != nil {
+		t.Fatal(err)
+	}
+	if prot, _ := db.ProtectedKeywords(ctx, u.ID); len(prot) != 0 {
+		t.Fatalf("still protected: %v", prot)
+	}
+	if l, _ := db.Label(ctx, u.ID, keep.ID); l.Protected || l.Keyword != "garder" {
+		t.Fatalf("after update: %+v", l)
+	}
+}
