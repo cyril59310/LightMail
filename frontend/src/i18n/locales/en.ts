@@ -550,6 +550,7 @@ const en: Dict = {
   'size.mb': 'MB',
   'size.gb': 'GB',
   'err.network': 'The server cannot be reached. Check your connection.',
+  'err.rateLimited': 'Too many connection tests. Try again in a moment.',
   'err.generic': 'An error occurred: {err}',
   'kbd.title': 'Keyboard shortcuts',
   'kbd.help': 'j/k: next/previous · o: open · e: archive · #: delete · s: star · m: read/unread · l: labels · r/a/f: reply/all/forward · c: compose · /: search · x: select · Esc: close',

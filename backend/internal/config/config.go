@@ -76,7 +76,9 @@ type Config struct {
 	// time (0 = no limit), so one account cannot fill the disk.
 	MaxUserUploadBytes int64
 
-	BlockPrivateNetworks bool
+	// PrivateNetworks says whose mail accounts may connect to loopback and
+	// private addresses (LAN server, Proton Mail Bridge).
+	PrivateNetworks PrivateNetworkPolicy
 	AllowInsecureTLS     bool // development only, refused when PublicURL is https
 
 	Google    OAuthClient
@@ -90,6 +92,23 @@ type Config struct {
 	LegalContact      string
 	LegalJurisdiction string
 }
+
+// PrivateNetworkPolicy controls connections of mail accounts to loopback
+// and private (RFC 1918/4193) addresses. Link-local and cloud metadata
+// addresses are always refused.
+type PrivateNetworkPolicy string
+
+const (
+	// PrivateAllowed lets every account reach private addresses
+	// (BLOCK_PRIVATE_NETWORKS=false). Zero value, for hand-built configs.
+	PrivateAllowed PrivateNetworkPolicy = ""
+	// PrivateAdminsOnly lets only the accounts of administrators reach them
+	// (BLOCK_PRIVATE_NETWORKS=admins, the default): other users cannot use
+	// the server to probe its network.
+	PrivateAdminsOnly PrivateNetworkPolicy = "admins"
+	// PrivateBlocked refuses them for everyone (BLOCK_PRIVATE_NETWORKS=true).
+	PrivateBlocked PrivateNetworkPolicy = "block"
+)
 
 // Load reads the configuration from the process environment.
 func Load() (*Config, error) { return load(os.Getenv) }
@@ -194,7 +213,20 @@ func load(getenv func(string) string) (*Config, error) {
 		return nil, fmt.Errorf("%sMAX_USER_UPLOADS_MB must be 0 (no limit) or at least %sMAX_ATTACHMENT_MB", Prefix, Prefix)
 	}
 
-	c.BlockPrivateNetworks = e.boolean("BLOCK_PRIVATE_NETWORKS", false)
+	switch v := strings.ToLower(e.str("BLOCK_PRIVATE_NETWORKS", "admins")); v {
+	case "admins":
+		c.PrivateNetworks = PrivateAdminsOnly
+	default:
+		block, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("%sBLOCK_PRIVATE_NETWORKS must be admins, true or false, got %q", Prefix, v)
+		}
+		if block {
+			c.PrivateNetworks = PrivateBlocked
+		} else {
+			c.PrivateNetworks = PrivateAllowed
+		}
+	}
 	c.AllowInsecureTLS = e.boolean("DEV_ALLOW_INSECURE_TLS", false)
 	if c.AllowInsecureTLS && u.Scheme == "https" {
 		return nil, fmt.Errorf("%sDEV_ALLOW_INSECURE_TLS cannot be enabled when PUBLIC_URL uses https (production)", Prefix)

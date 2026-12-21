@@ -102,8 +102,15 @@ type discoveryDTO struct {
 func (s *Server) discoverProvider(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.URL.Query().Get("email"))
 	d := s.Discovery
+	if userFrom(r).IsAdmin && s.AdminDiscovery != nil {
+		d = s.AdminDiscovery
+	}
 	if d == nil {
 		d = &autoconfig.Discoverer{Policy: s.Accounts.Policy}
+	}
+	// Known providers are answered from the registry, without connecting.
+	if providers.Detect(email).ID == "custom" && !s.allowOutbound(w, r) {
+		return
 	}
 	res, err := d.Discover(r.Context(), email)
 	switch {
@@ -260,6 +267,9 @@ func (s *Server) testAccount(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
+	if !s.allowOutbound(w, r) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	res := s.Accounts.Test(ctx, a, mailauth.Credentials{Username: a.Username, Password: in.Password})
@@ -287,6 +297,9 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Password == "" {
 		badRequest(w, "password is required")
+		return
+	}
+	if !s.allowOutbound(w, r) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
@@ -347,6 +360,9 @@ func (s *Server) updateAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Password != "" {
+		if !s.allowOutbound(w, r) {
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
 		res := s.Accounts.Test(ctx, a, mailauth.Credentials{Username: a.Username, Password: in.Password})

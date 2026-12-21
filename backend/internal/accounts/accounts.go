@@ -4,8 +4,10 @@ package accounts
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -23,14 +25,35 @@ import (
 )
 
 type Service struct {
-	DB      *store.DB
-	KR      *crypto.Keyring
-	OAuth   *oauth.Manager
-	Policy  netx.Policy
-	Metrics *metrics.Registry
+	DB    *store.DB
+	KR    *crypto.Keyring
+	OAuth *oauth.Manager
+	// Policy is the network policy of ordinary users; see PolicyFor.
+	Policy netx.Policy
+	// AdminsReachPrivate lifts Policy.BlockPrivate for the accounts of
+	// administrators (BLOCK_PRIVATE_NETWORKS=admins).
+	AdminsReachPrivate bool
+	Metrics            *metrics.Registry
 	// HeloName is the public host name of the instance, announced in SMTP
 	// EHLO (the sender's domain is used when it is not a public name).
 	HeloName string
+	// Log receives the full detail of failed connection tests, which users
+	// only see summarised (see Explain). Optional.
+	Log *slog.Logger
+}
+
+// PolicyFor returns the network policy for connections made on behalf of a
+// user. Admin status is read at each connection: a demoted administrator's
+// accounts lose access to private addresses at once. A lookup failure
+// keeps the stricter policy.
+func (s *Service) PolicyFor(ctx context.Context, userID int64) netx.Policy {
+	p := s.Policy
+	if s.AdminsReachPrivate && p.BlockPrivate {
+		if u, err := s.DB.UserByID(ctx, userID); err == nil && u.IsAdmin {
+			p.BlockPrivate = false
+		}
+	}
+	return p
 }
 
 func passwordCtx(id int64) string { return "account:" + strconv.FormatInt(id, 10) + ":password" }
@@ -75,7 +98,7 @@ func (s *Service) DialIMAP(ctx context.Context, a *store.Account, h *imapclient.
 		if err != nil {
 			return nil, err
 		}
-		c, err := imapx.Dial(ctx, imapx.DialOptions{Policy: s.Policy, Endpoint: IMAPEndpoint(a), Creds: cr, Handler: h})
+		c, err := imapx.Dial(ctx, imapx.DialOptions{Policy: s.PolicyFor(ctx, a.UserID), Endpoint: IMAPEndpoint(a), Creds: cr, Handler: h})
 		if err == nil {
 			return c, nil
 		}
@@ -100,7 +123,7 @@ func (s *Service) DialSMTP(ctx context.Context, a *store.Account) (*smtpx.Client
 		if err != nil {
 			return nil, err
 		}
-		c, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.Policy, Endpoint: SMTPEndpoint(a), Creds: cr, LocalName: s.heloName(a)})
+		c, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.PolicyFor(ctx, a.UserID), Endpoint: SMTPEndpoint(a), Creds: cr, LocalName: s.heloName(a)})
 		if err == nil {
 			return c, nil
 		}
@@ -131,16 +154,18 @@ func (r TestResult) OK() bool { return r.IMAPOK && r.SMTPOK }
 // Test checks IMAP login and SMTP authentication with explicit credentials.
 func (s *Service) Test(ctx context.Context, a *store.Account, cr mailauth.Credentials) TestResult {
 	var r TestResult
-	c, err := imapx.Dial(ctx, imapx.DialOptions{Policy: s.Policy, Endpoint: IMAPEndpoint(a), Creds: cr})
+	c, err := imapx.Dial(ctx, imapx.DialOptions{Policy: s.PolicyFor(ctx, a.UserID), Endpoint: IMAPEndpoint(a), Creds: cr})
 	if err != nil {
 		r.IMAPError = Explain(err)
+		s.logTest(a, "IMAP", err)
 	} else {
 		r.IMAPOK = true
 		c.Logout()
 	}
-	sc, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.Policy, Endpoint: SMTPEndpoint(a), Creds: cr, LocalName: s.heloName(a)})
+	sc, err := smtpx.Dial(ctx, smtpx.Options{Policy: s.PolicyFor(ctx, a.UserID), Endpoint: SMTPEndpoint(a), Creds: cr, LocalName: s.heloName(a)})
 	if err != nil {
 		r.SMTPError = Explain(err)
+		s.logTest(a, "SMTP", err)
 	} else {
 		r.SMTPOK = true
 		sc.Quit()
@@ -149,6 +174,12 @@ func (s *Service) Test(ctx context.Context, a *store.Account, cr mailauth.Creden
 }
 
 // Explain turns low-level errors into actionable messages (never secrets).
+//
+// Failures before the peer is known to be a mail server (connection, TLS,
+// greeting: mailauth.ConnectError) get a fixed message: their detail can
+// hold what another service at that address sent (banner, HTTP response,
+// certificate names), and users choose the address, so showing it would
+// turn the connection test into a network probe. The detail is in the logs.
 func Explain(err error) string {
 	if err == nil {
 		return ""
@@ -161,18 +192,44 @@ func Explain(err error) string {
 	case errors.Is(err, netx.ErrForbiddenDestination):
 		return "connection to this address is blocked by the server policy"
 	case netx.IsCertificateError(err):
-		return "the server TLS certificate is not trusted (" + trimErr(err) + ")"
+		return "the server TLS certificate is not trusted: " + certProblem(err)
 	case netx.IsTimeout(err):
 		return "connection timed out"
 	}
 	msg := trimErr(err)
-	if strings.Contains(msg, "no such host") {
-		return "unknown host name"
-	}
-	if strings.Contains(msg, "connection refused") {
-		return "connection refused by the server (wrong port?)"
+	var ce *mailauth.ConnectError
+	if errors.As(err, &ce) {
+		switch {
+		case strings.Contains(msg, "no such host"):
+			return "unknown host name"
+		case strings.Contains(msg, "connection refused"):
+			return "connection refused by the server (wrong port?)"
+		case ce.Stage == mailauth.StageConnect:
+			return "cannot connect to the server: check the host name and the port"
+		case ce.Stage == mailauth.StageTLS:
+			return "secure connection (TLS) failed: check the port and the security setting (SSL/TLS or STARTTLS)"
+		default:
+			return "the server did not answer as an " + ce.Protocol + " server: check the host name, the port and the security setting"
+		}
 	}
 	return msg
+}
+
+// certProblem names a certificate problem without quoting the certificate
+// (its names would reveal what is served at that address).
+func certProblem(err error) string {
+	var ha x509.HostnameError
+	var ua x509.UnknownAuthorityError
+	var ie x509.CertificateInvalidError
+	switch {
+	case errors.As(err, &ha):
+		return "it was not issued for this host name"
+	case errors.As(err, &ua):
+		return "it is signed by an unknown authority (self-signed? add its CA certificate)"
+	case errors.As(err, &ie) && ie.Reason == x509.Expired:
+		return "it is expired or not yet valid"
+	}
+	return "it is invalid"
 }
 
 func trimErr(err error) string {
@@ -220,4 +277,10 @@ func Validate(a *store.Account) error {
 func (s *Service) heloName(a *store.Account) string {
 	_, domain, _ := strings.Cut(a.Email, "@")
 	return smtpx.HeloName(s.HeloName, domain)
+}
+
+func (s *Service) logTest(a *store.Account, protocol string, err error) {
+	if s.Log != nil {
+		s.Log.Info("connection test failed", "user_id", a.UserID, "protocol", protocol, "err", err)
+	}
 }

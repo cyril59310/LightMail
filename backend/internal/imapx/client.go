@@ -55,7 +55,7 @@ func Dial(ctx context.Context, o DialOptions) (*Client, error) {
 	}
 	raw, err := o.Policy.Dial(ctx, ep.Host, ep.Port)
 	if err != nil {
-		return nil, fmt.Errorf("imap: connect %s: %w", ep, err)
+		return nil, &mailauth.ConnectError{Protocol: "IMAP", Stage: mailauth.StageConnect, Err: err}
 	}
 	timeout := o.Policy.Timeout
 	if timeout <= 0 {
@@ -72,19 +72,19 @@ func Dial(ctx context.Context, o DialOptions) (*Client, error) {
 		tc := tls.Client(dc, tlsCfg)
 		if err := tc.HandshakeContext(ctx); err != nil {
 			raw.Close()
-			return nil, fmt.Errorf("imap: TLS handshake with %s: %w", ep, err)
+			return nil, &mailauth.ConnectError{Protocol: "IMAP", Stage: mailauth.StageTLS, Err: err}
 		}
 		c = imapclient.New(tc, opts)
 	} else {
 		c, err = imapclient.NewStartTLS(dc, opts)
 		if err != nil {
 			raw.Close()
-			return nil, fmt.Errorf("imap: STARTTLS with %s: %w", ep, err)
+			return nil, &mailauth.ConnectError{Protocol: "IMAP", Stage: mailauth.StageTLS, Err: err}
 		}
 	}
 	if err := c.WaitGreeting(); err != nil {
 		c.Close()
-		return nil, fmt.Errorf("imap: greeting: %w", err)
+		return nil, &mailauth.ConnectError{Protocol: "IMAP", Stage: mailauth.StageGreeting, Err: err}
 	}
 	cl := &Client{Client: c, dc: dc, timeout: timeout}
 	if err := cl.authenticate(o.Creds); err != nil {

@@ -41,7 +41,7 @@ Proton chiffre les messages de bout en bout et n'expose pas d'IMAP public. La se
 2. Exposez-le au conteneur. Depuis un conteneur, `127.0.0.1` désigne le conteneur lui-même : utilisez le nom du service Bridge sur le réseau Docker, ou l'adresse de l'hôte.
 3. Dans Bridge, copiez le mot de passe IMAP/SMTP généré et **exportez le certificat TLS**.
 4. Dans LightMail, choisissez *Proton Mail (via Bridge)*, indiquez l'hôte et les ports de Bridge, le mot de passe Bridge, et collez le certificat dans *Certificat CA supplémentaire*.
-5. Si Bridge est sur un réseau privé, laissez `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=false` (valeur par défaut).
+5. Si Bridge est sur un réseau privé : avec `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=admins` (valeur par défaut), seul un compte ajouté par un **administrateur** peut l'atteindre. Pour un utilisateur ordinaire, passez la variable à `false` (tous les utilisateurs pourront alors joindre le réseau du serveur).
 
 ## Diagnostic des erreurs courantes
 
@@ -50,8 +50,12 @@ Proton chiffre les messages de bout en bout et n'expose pas d'IMAP public. La se
 | `IMAP authentication failed` | Mot de passe incorrect, mot de passe d'application requis, ou IMAP désactivé chez le fournisseur |
 | `the server TLS certificate is not trusted` | Mauvais nom d'hôte, certificat auto-signé (ajoutez la CA), ou interception réseau |
 | `connection refused by the server (wrong port?)` | Port ou mode de sécurité incorrect (993/TLS et 143/STARTTLS ne sont pas interchangeables) |
-| `STARTTLS ...` | Le serveur n'annonce pas STARTTLS : LightMail refuse de continuer en clair |
-| `connection to this address is blocked by the server policy` | Adresse privée alors que `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=true`, ou adresse link-local / métadonnées cloud (toujours refusées) |
+| `secure connection (TLS) failed` | Mauvais mode de sécurité pour ce port (993/465 : SSL/TLS ; 143/587 : STARTTLS), ou le serveur n'annonce pas STARTTLS : LightMail refuse de continuer en clair |
+| `the server did not answer as an IMAP server` (ou `SMTP`) | Le port ne correspond pas à un serveur mail (mauvais port ou mauvais hôte) |
+| `connection to this address is blocked by the server policy` | Adresse privée alors que `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=true`, ou `admins` (par défaut) et compte d'un utilisateur non administrateur ; ou adresse link-local / métadonnées cloud (toujours refusées) |
+| `too many connection tests` | Plus de 10 tests de connexion rapprochés : un nouveau test est possible toutes les 30 s |
+
+Pour les échecs de connexion (avant que le serveur soit identifié comme serveur mail), l'interface affiche un message générique : le détail technique, qui pourrait révéler ce qui tourne à cette adresse, n'est écrit que dans les journaux du serveur (`connection test failed`, `sync failed`).
 | SMTP `535 5.7.139` (Microsoft) | SMTP AUTH désactivé pour la boîte ou le locataire |
 
 Après une erreur d'authentification, LightMail **suspend les tentatives automatiques** (pour éviter un verrouillage du compte chez le fournisseur) jusqu'à la correction du mot de passe ou un clic sur *Reconnecter*. Les erreurs réseau sont réessayées avec un délai progressif (30 s, 1 min, 2 min… jusqu'à 15 min).

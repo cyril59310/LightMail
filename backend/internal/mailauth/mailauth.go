@@ -45,6 +45,26 @@ func IsAuthError(err error) bool {
 	return errors.As(err, &ae)
 }
 
+// Stages of a ConnectError.
+const (
+	StageConnect  = "connect"  // TCP connection
+	StageTLS      = "tls"      // TLS handshake (implicit TLS or STARTTLS)
+	StageGreeting = "greeting" // server greeting, EHLO
+)
+
+// ConnectError is a failure before the peer was identified as a mail
+// server. Its detail may hold bytes sent by whatever service listens at the
+// address, so it is logged but never shown to users (see accounts.Explain):
+// a connection test must not reveal what runs on other hosts and ports.
+type ConnectError struct {
+	Protocol string // IMAP | SMTP
+	Stage    string
+	Err      error
+}
+
+func (e *ConnectError) Error() string { return e.Protocol + " " + e.Stage + ": " + e.Err.Error() }
+func (e *ConnectError) Unwrap() error { return e.Err }
+
 // xoauth2 implements the XOAUTH2 SASL mechanism used by Google and Microsoft.
 // https://developers.google.com/gmail/imap/xoauth2-protocol
 type xoauth2 struct{ user, token string }

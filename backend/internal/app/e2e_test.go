@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -1469,5 +1470,80 @@ func TestTrustedDeviceCookie(t *testing.T) {
 	// The owner's browser (same IP here) still signs in.
 	if resp := owner.login("admin", adminPassword); resp.StatusCode != 200 {
 		t.Fatalf("trusted browser during the attack: %d", resp.StatusCode)
+	}
+}
+
+func TestOutboundConnectionPolicy(t *testing.T) {
+	e := startE2E(t)
+	// BLOCK_PRIVATE_NETWORKS=admins (the default outside tests).
+	e.app.API.Accounts.Policy.BlockPrivate = true
+	e.app.API.Accounts.AdminsReachPrivate = true
+
+	admin := e.client()
+	admin.login("admin", adminPassword)
+	if resp, b := admin.do("POST", "/api/v1/users", map[string]any{"username": "bob", "password": "bob-Secret-Pass-1"}); resp.StatusCode != 201 {
+		t.Fatalf("create bob: %d %s", resp.StatusCode, b)
+	}
+	bob := e.client()
+	bob.login("bob", "bob-Secret-Pass-1")
+	local := func(c *client, port int, security string) (*http.Response, map[string]any) {
+		resp, b := c.do("POST", "/api/v1/accounts/test", map[string]any{
+			"provider": "custom", "email": "x@test", "username": "x@test", "password": "whatever-pass",
+			"imap": map[string]any{"host": "127.0.0.1", "port": port, "security": security},
+			"smtp": map[string]any{"host": "127.0.0.1", "port": port, "security": security},
+		})
+		var m map[string]any
+		json.Unmarshal(b, &m)
+		return resp, m
+	}
+
+	// An ordinary user cannot make the server connect to its own network...
+	if _, r := local(bob, e.imap.Port, "tls"); !strings.Contains(fmt.Sprint(r["imapError"]), "blocked by the server policy") {
+		t.Fatalf("non-admin reached a private address: %v", r)
+	}
+	// ...an administrator can (LAN server, Proton Mail Bridge).
+	e.addAccount(admin)
+
+	// Whatever answers on a port, its bytes are not shown back.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conn.Write([]byte("HTTP/1.1 400 Bad Request\r\nServer: internal-admin-panel/2.1\r\n\r\n"))
+			conn.Close()
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	for _, sec := range []string{"starttls", "tls"} {
+		_, r := local(admin, port, sec)
+		if s := fmt.Sprint(r); strings.Contains(s, "internal-admin-panel") || strings.Contains(s, "HTTP/1.1") || r["imapOk"] == true {
+			t.Fatalf("%s: service response leaked: %s", sec, s)
+		}
+	}
+	// The mail libraries quote the first line the service sent.
+	if !strings.Contains(e.logs.String(), "HTTP/1.1 400 Bad Request") {
+		t.Fatal("the detail must stay available in the logs")
+	}
+
+	// Connection tests are rate limited per user.
+	limited := false
+	for range 12 {
+		if resp, _ := local(bob, e.imap.Port, "tls"); resp.StatusCode == http.StatusTooManyRequests {
+			limited = resp.Header.Get("Retry-After") != ""
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("connection tests are not rate limited")
+	}
+	if resp, _ := local(admin, port, "tls"); resp.StatusCode != 200 {
+		t.Fatalf("the budget must be per user: %d", resp.StatusCode)
 	}
 }

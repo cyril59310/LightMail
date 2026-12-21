@@ -75,3 +75,15 @@ func TestRejectsBadValues(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateNetworksSetting(t *testing.T) {
+	for v, want := range map[string]PrivateNetworkPolicy{"": PrivateAdminsOnly, "admins": PrivateAdminsOnly, "ADMINS": PrivateAdminsOnly, "true": PrivateBlocked, "1": PrivateBlocked, "false": PrivateAllowed} {
+		c, err := load(envMap(map[string]string{"LIGHTMAIL_MASTER_KEY": testKey, "LIGHTMAIL_BLOCK_PRIVATE_NETWORKS": v}))
+		if err != nil || c.PrivateNetworks != want {
+			t.Fatalf("%q: %v %q, want %q", v, err, c.PrivateNetworks, want)
+		}
+	}
+	if _, err := load(envMap(map[string]string{"LIGHTMAIL_MASTER_KEY": testKey, "LIGHTMAIL_BLOCK_PRIVATE_NETWORKS": "maybe"})); err == nil {
+		t.Fatal("invalid value accepted")
+	}
+}

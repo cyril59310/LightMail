@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"lightmail/internal/accounts"
@@ -43,7 +44,10 @@ type Server struct {
 	Accounts *accounts.Service
 	// Discovery finds IMAP/SMTP settings from an email address.
 	Discovery *autoconfig.Discoverer
-	OAuth    *oauth.Manager
+	// AdminDiscovery is used for administrators (network policy of their
+	// accounts, see accounts.Service.PolicyFor); nil: Discovery.
+	AdminDiscovery *autoconfig.Discoverer
+	OAuth          *oauth.Manager
 	Engine   *syncer.Engine
 	Outbox   *outbox.Service
 	Blobs    *blobs.Store
@@ -51,6 +55,9 @@ type Server struct {
 	Metrics  *metrics.Registry
 	Log      *slog.Logger
 	Static   http.Handler // compiled frontend
+
+	outboundOnce sync.Once
+	outbound     *rateLimiter // connection tests and discovery, per user
 }
 
 type ctxKey int

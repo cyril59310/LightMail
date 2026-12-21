@@ -9,7 +9,7 @@
 | Force brute sur la connexion | Argon2id, verrouillage progressif par IP et par identifiant, réponse identique pour un utilisateur inexistant |
 | Fuite de secrets (base, sauvegarde, journaux) | Chiffrement AES-256-GCM au repos lié au contexte, clé hors base et hors sauvegarde, masquage dans les journaux, aucune donnée sensible dans l'interface |
 | Interception réseau vers les serveurs mail | TLS obligatoire (pas de clair), vérification du certificat et du nom d'hôte, TLS ≥ 1.2, CA additionnelle explicite au lieu d'un contournement |
-| SSRF via les paramètres de compte | Filtrage de l'adresse IP réelle **au moment de la connexion** (résiste au DNS rebinding) : link-local et métadonnées cloud toujours refusées, réseaux privés refusables (`BLOCK_PRIVATE_NETWORKS`). Le serveur ne télécharge jamais d'URL issue d'un email. |
+| SSRF via les paramètres de compte | Filtrage de l'adresse IP réelle **au moment de la connexion** (résiste au DNS rebinding) : link-local et métadonnées cloud toujours refusées ; réseaux privés et boucle locale réservés par défaut aux comptes des administrateurs (`BLOCK_PRIVATE_NETWORKS=admins`, ou `true`/`false`), statut relu à chaque connexion. Les échecs avant identification du serveur mail (connexion, TLS, accueil) sont résumés à l'utilisateur sans citer la réponse reçue ni les noms du certificat (détail dans les journaux). Tests de connexion et découverte automatique limités à 10 d'affilée puis 1 toutes les 30 s par utilisateur (`429 rate_limited`) : pas de balayage de ports ni de relais de force brute vers d'autres serveurs mail. Le serveur ne télécharge jamais d'URL issue d'un email. |
 | Compromission du conteneur | Image distroless sans shell, utilisateur 65532, système de fichiers en lecture seule, `cap_drop: ALL`, `no-new-privileges`, aucun socket Docker monté |
 | Fichiers malveillants / traversée de chemin | Fichiers stockés sous leur SHA-256 (le nom fourni n'atteint jamais le système de fichiers), noms assainis (séparateurs, caractères de contrôle, inversions bidirectionnelles), archives de restauration validées entrée par entrée |
 
@@ -75,7 +75,7 @@ docker compose up -d
 ## Recommandations d'exploitation
 
 - Exposer LightMail uniquement derrière HTTPS (le port 8080 est lié à `127.0.0.1`).
-- Activer `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=true` si plusieurs personnes utilisent l'instance et qu'aucun serveur mail local (Bridge, LAN) n'est nécessaire.
+- Garder `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=admins` (par défaut) ; passer à `true` si aucun serveur mail local (Bridge, LAN) n'est nécessaire, et n'utiliser `false` que si tous les utilisateurs sont de confiance.
 - Mettre à jour l'image régulièrement ([UPGRADE.md](UPGRADE.md)).
 - Ne jamais commiter `.env` ni `secrets/` (déjà dans `.gitignore`).
 - Chiffrer les sauvegardes hors site (elles contiennent les métadonnées et les corps de messages en cache).

@@ -343,7 +343,7 @@ func (w *worker) handleError(a *store.Account, err error) time.Duration {
 	}
 	backoff = min(backoff, 15*time.Minute)
 	backoff += time.Duration(rand.Int64N(int64(backoff / 5)))
-	w.log.Warn("sync failed", "err", msg, "retry_in", backoff.Round(time.Second).String(), "failures", w.failures)
+	w.log.Warn("sync failed", "err", msg, "detail", err.Error(), "retry_in", backoff.Round(time.Second).String(), "failures", w.failures)
 	_ = w.e.db.SetAccountStatus(w.ctx, w.id, store.StatusError, msg)
 	if w.failures == 3 {
 		w.e.notifier.Notify(w.ctx, a.UserID, a.ID, events.KindSyncError, "Synchronisation impossible : "+a.Email, msg)

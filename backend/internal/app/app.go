@@ -75,11 +75,15 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 	hub := events.NewHub()
 	notifier := events.NewNotifier(db, hub, log, cfg.WebhookURL)
 	om := oauth.New(cfg, db, kr, log)
-	policy := netx.Policy{BlockPrivate: cfg.BlockPrivateNetworks, InsecureSkipVerify: cfg.AllowInsecureTLS, Timeout: cfg.NetTimeout}
+	// policy applies to ordinary users; with BLOCK_PRIVATE_NETWORKS=admins
+	// the accounts of administrators may also reach private addresses.
+	policy := netx.Policy{BlockPrivate: cfg.PrivateNetworks != config.PrivateAllowed, InsecureSkipVerify: cfg.AllowInsecureTLS, Timeout: cfg.NetTimeout}
+	adminPolicy := policy
+	adminPolicy.BlockPrivate = cfg.PrivateNetworks == config.PrivateBlocked
 	if cfg.AllowInsecureTLS {
 		log.Warn("TLS certificate verification is DISABLED (LIGHTMAIL_DEV_ALLOW_INSECURE_TLS): never use this in production")
 	}
-	as := &accounts.Service{DB: db, KR: kr, OAuth: om, Policy: policy, Metrics: m}
+	as := &accounts.Service{DB: db, KR: kr, OAuth: om, Policy: policy, AdminsReachPrivate: cfg.PrivateNetworks == config.PrivateAdminsOnly, Metrics: m, Log: log}
 	if cfg.PublicURL != nil {
 		as.HeloName = cfg.PublicURL.Hostname()
 	}
@@ -93,7 +97,7 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, error
 	eng.OnNewMail = ar.HandleNew
 	am := auth.NewManager(db, cfg.SessionIdleTTL, cfg.SessionAbsoluteTTL)
 	am.Keyring = kr
-	srv := &api.Server{Cfg: cfg, DB: db, KR: kr, Auth: am, Accounts: as, Discovery: &autoconfig.Discoverer{Policy: policy}, OAuth: om, Engine: eng, Outbox: ob, Blobs: bs, Hub: hub, Metrics: m, Log: log, Static: web.Handler(cfg.AppName)}
+	srv := &api.Server{Cfg: cfg, DB: db, KR: kr, Auth: am, Accounts: as, Discovery: &autoconfig.Discoverer{Policy: policy}, AdminDiscovery: &autoconfig.Discoverer{Policy: adminPolicy}, OAuth: om, Engine: eng, Outbox: ob, Blobs: bs, Hub: hub, Metrics: m, Log: log, Static: web.Handler(cfg.AppName)}
 	m.Extra = func(w io.Writer) { writeDBMetrics(w, db) }
 	return &App{Cfg: cfg, Log: log, DB: db, KR: kr, Blobs: bs, Auth: am, OAuth: om, Engine: eng, Outbox: ob, API: srv, Metrics: m, Handler: srv.Handler()}, nil
 }

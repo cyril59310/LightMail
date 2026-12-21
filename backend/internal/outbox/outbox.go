@@ -242,7 +242,7 @@ func (s *Service) handleFailure(ctx context.Context, log *slog.Logger, it *store
 			return
 		}
 		delay := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour}[min(it.Attempts-1, 4)]
-		log.Warn("temporary send failure, will retry", "err", msg, "retry_in", delay.String())
+		log.Warn("temporary send failure, will retry", "err", msg, "detail", err.Error(), "retry_in", delay.String())
 		it.Status, it.LastError, it.NextAttemptAt = store.OutboxRetry, msg, time.Now().Add(delay).Unix()
 		_ = s.db.UpdateOutbox(ctx, it)
 		s.publish(it)

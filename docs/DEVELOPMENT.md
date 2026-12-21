@@ -98,7 +98,7 @@ Lance des serveurs IMAPS et SMTPS en mémoire, remplis de messages générés (p
 
 Le certificat est régénéré à chaque lancement : après un redémarrage de `.\dev mail`, mettez à jour le CA du compte. Les messages sont en mémoire et repartent de zéro.
 
-`LIGHTMAIL_BLOCK_PRIVATE_NETWORKS` doit rester à `false` pour joindre `127.0.0.1`.
+Pour joindre `127.0.0.1`, ajoutez le compte avec un administrateur (`LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=admins`, valeur par défaut) ou passez la variable à `false`.
 
 ## Commandes de maintenance
 

@@ -107,7 +107,7 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 	}
 	raw, err := o.Policy.Dial(ctx, ep.Host, ep.Port)
 	if err != nil {
-		return nil, &SendError{Temporary, "connect", err}
+		return nil, &SendError{Temporary, "connect", &mailauth.ConnectError{Protocol: "SMTP", Stage: mailauth.StageConnect, Err: err}}
 	}
 	timeout := o.Policy.Timeout
 	if timeout <= 0 {
@@ -121,14 +121,14 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 		tc := tls.Client(dc, tlsCfg)
 		if err := tc.HandshakeContext(ctx); err != nil {
 			raw.Close()
-			return nil, &SendError{tlsOutcome(err), "tls", err}
+			return nil, &SendError{tlsOutcome(err), "tls", &mailauth.ConnectError{Protocol: "SMTP", Stage: mailauth.StageTLS, Err: err}}
 		}
 		c = smtp.NewClient(tc)
 	} else {
 		c, err = smtp.NewClientStartTLS(dc, tlsCfg)
 		if err != nil {
 			raw.Close()
-			return nil, &SendError{tlsOutcome(err), "starttls", err}
+			return nil, &SendError{tlsOutcome(err), "starttls", &mailauth.ConnectError{Protocol: "SMTP", Stage: mailauth.StageTLS, Err: err}}
 		}
 	}
 	c.CommandTimeout = timeout
@@ -139,7 +139,10 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 	}
 	if err := c.Hello(name); err != nil {
 		c.Close()
-		return nil, classify("ehlo", err)
+		// The greeting is read here: the peer is not known to be SMTP yet.
+		se := classify("ehlo", err).(*SendError)
+		se.Err = &mailauth.ConnectError{Protocol: "SMTP", Stage: mailauth.StageGreeting, Err: err}
+		return nil, se
 	}
 	var auth sasl.Client
 	if o.Creds.IsOAuth() {

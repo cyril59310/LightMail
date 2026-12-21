@@ -565,6 +565,7 @@ const fr = {
   'size.mb': 'Mo',
   'size.gb': 'Go',
   'err.network': 'Le serveur est injoignable. Vérifiez votre connexion.',
+  'err.rateLimited': 'Trop de tests de connexion. Réessayez dans un instant.',
   'err.generic': 'Une erreur est survenue : {err}',
   'kbd.title': 'Raccourcis clavier',
   'kbd.help': 'j/k : message suivant/précédent · o : ouvrir · e : archiver · # : supprimer · s : favori · m : lu/non lu · l : étiquettes · r/a/f : répondre/à tous/transférer · c : nouveau · / : rechercher · x : sélectionner · Échap : fermer',

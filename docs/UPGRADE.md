@@ -14,6 +14,8 @@ docker compose ps                             #    STATUS : healthy
 
 Si vous avez figé la version (`LIGHTMAIL_VERSION=…` dans `.env`), changez-la d'abord. Les notes de chaque version sont sur la [page des releases](https://github.com/cyril59310/LightMail/releases). Le `docker-compose.yml` évolue rarement : comparez-le à celui joint à la nouvelle release.
 
+**Réseaux privés (`LIGHTMAIL_BLOCK_PRIVATE_NETWORKS`)** : la valeur par défaut est désormais `admins` (seuls les comptes des administrateurs joignent le réseau local, Proton Mail Bridge ou `127.0.0.1`). Les anciens `.env` copiés de `.env.example` contiennent `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=false`, qui laisse cet accès à **tous** les utilisateurs : remplacez-la par `admins` si l'instance a plusieurs utilisateurs.
+
 Installation construite depuis les sources : remplacez l'étape 2 par `git pull && docker compose -f docker-compose.yml -f docker-compose.build.yml build`, et l'étape 3 par `make up-local`.
 
 Au démarrage, les migrations de schéma (`backend/migrations/NNNN_*.sql`) sont appliquées dans l'ordre, chacune dans sa propre transaction. Une migration en échec annule ses modifications et empêche le démarrage : la base reste dans son état antérieur.
