@@ -1,5 +1,5 @@
 // Minimal API client: JSON, CSRF token, structured errors.
-import { t } from './i18n'
+import { t, type Key } from './i18n'
 
 let csrfToken = ''
 
@@ -47,7 +47,8 @@ async function request<T>(method: string, path: string, body?: unknown, opts: { 
     const err = (data as { error?: { code?: string; message?: string } })?.error
     const code = err?.code ?? 'http_' + res.status
     // Codes shown as is by many screens get a translated message here.
-    const message = code === 'rate_limited' ? t('err.rateLimited') : (err?.message ?? res.statusText)
+    const translated: Record<string, Key> = { rate_limited: 'err.rateLimited', password_required: 'err.passwordRequired', oauth_servers: 'err.oauthServers' }
+    const message = translated[code] ? t(translated[code]) : (err?.message ?? res.statusText)
     throw new ApiError(res.status, code, message, data)
   }
   return data as T

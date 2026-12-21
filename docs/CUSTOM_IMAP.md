@@ -6,7 +6,7 @@ Pour les fournisseurs sans OAuth2 intégré, LightMail se connecte en IMAP et SM
 
 - Seuls **TLS implicite** (IMAPS 993, SMTPS 465) et **STARTTLS obligatoire** (IMAP 143, Submission 587) sont acceptés. Aucune connexion en clair n'est possible, et un serveur qui n'annonce pas STARTTLS est refusé.
 - Le certificat et le nom d'hôte du serveur sont **toujours vérifiés** (TLS 1.2 minimum).
-- Pour un serveur à certificat auto-signé (Proton Mail Bridge, serveur interne), collez son certificat ou celui de son autorité dans *Certificat CA supplémentaire*. Il s'ajoute aux autorités du système, et la vérification reste active. Aucune option ne permet de désactiver la vérification en production.
+- Pour un serveur à certificat auto-signé (Proton Mail Bridge, serveur interne), collez son certificat ou celui de son autorité dans *Certificat CA supplémentaire*. Il s'ajoute aux autorités du système, et la vérification reste active. Aucune option ne permet de désactiver la vérification en production. Changer ensuite ce certificat, l’hôte ou le port d’un compte existant demande de ressaisir son mot de passe.
 
 ## Fournisseurs préconfigurés
 

@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -240,6 +242,18 @@ func (in *accountInput) apply(a *store.Account) {
 
 func clamp(v, lo, hi int) int { return max(lo, min(hi, v)) }
 
+// destinationChanged reports whether an update sends the account's
+// credentials somewhere else: another IMAP or SMTP host (hostChanged), or
+// another port or trusted CA on the same hosts (destChanged covers all).
+// Switching between TLS and STARTTLS on the same host and port is not a new
+// destination: both are encrypted and authenticated.
+func destinationChanged(before, after *store.Account) (hostChanged, destChanged bool) {
+	hostChanged = !strings.EqualFold(before.IMAPHost, after.IMAPHost) || !strings.EqualFold(before.SMTPHost, after.SMTPHost)
+	destChanged = hostChanged || before.IMAPPort != after.IMAPPort || before.SMTPPort != after.SMTPPort ||
+		strings.TrimSpace(before.TLSCAPEM) != strings.TrimSpace(after.TLSCAPEM)
+	return hostChanged, destChanged
+}
+
 // newPasswordAccount builds an account from input and provider presets.
 func newPasswordAccount(userID int64, in *accountInput) *store.Account {
 	p := providers.Get(in.Provider)
@@ -354,10 +368,29 @@ func (s *Server) updateAccount(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "OAuth2 accounts have no password")
 		return
 	}
+	before := *a
 	in.apply(a)
 	if err := accounts.Validate(a); err != nil {
 		badRequest(w, err.Error())
 		return
+	}
+	// The stored password or OAuth2 token must not follow the account to a
+	// server chosen through a stolen session: a new destination (host, port,
+	// CA) needs the mail password typed again, and is refused for OAuth2
+	// accounts, whose tokens belong to the provider's servers.
+	if hostChanged, destChanged := destinationChanged(&before, a); destChanged {
+		if a.AuthType == providers.AuthOAuth2 {
+			// A custom CA would let a network attacker read the token.
+			if hostChanged || strings.TrimSpace(before.TLSCAPEM) != strings.TrimSpace(a.TLSCAPEM) {
+				writeError(w, http.StatusBadRequest, "oauth_servers", "the servers and certificate of an OAuth2 account cannot be changed")
+				return
+			}
+		} else if in.Password == "" {
+			writeError(w, http.StatusBadRequest, "password_required", "type the password of the mail account again to change its servers")
+			return
+		}
+		s.Log.Info("account servers changed", "account_id", a.ID, "user_id", a.UserID, "ip", s.clientIP(r),
+			"imap", net.JoinHostPort(a.IMAPHost, strconv.Itoa(a.IMAPPort)), "smtp", net.JoinHostPort(a.SMTPHost, strconv.Itoa(a.SMTPPort)), "custom_ca", a.TLSCAPEM != "")
 	}
 	if in.Password != "" {
 		if !s.allowOutbound(w, r) {

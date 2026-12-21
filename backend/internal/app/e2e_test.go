@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1545,5 +1546,70 @@ func TestOutboundConnectionPolicy(t *testing.T) {
 	}
 	if resp, _ := local(admin, port, "tls"); resp.StatusCode != 200 {
 		t.Fatalf("the budget must be per user: %d", resp.StatusCode)
+	}
+}
+
+// A stolen session must not be able to send the stored mail password to a
+// server of its choosing.
+func TestAccountServerChangeNeedsPassword(t *testing.T) {
+	e := startE2E(t)
+	c := e.client()
+	c.login("admin", adminPassword)
+	acct := e.addAccount(c)
+	path := fmt.Sprintf("/api/v1/accounts/%v", acct["id"])
+
+	// The attacker's server counts the connections it receives.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var hits atomic.Int32
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			hits.Add(1)
+			conn.Close()
+		}
+	}()
+	evilPort := ln.Addr().(*net.TCPAddr).Port
+	imap := map[string]any{"host": e.imap.Host, "port": e.imap.Port, "security": "tls"}
+	smtp := map[string]any{"host": e.smtp.Host, "port": e.smtp.Port, "security": "tls"}
+	evil := map[string]any{"host": "127.0.0.1", "port": evilPort, "security": "tls"}
+
+	for name, body := range map[string]map[string]any{
+		"other IMAP server": {"imap": evil, "smtp": smtp},
+		"other SMTP server": {"imap": imap, "smtp": evil},
+		"other CA":          {"imap": imap, "smtp": smtp, "tlsCaPem": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"},
+	} {
+		resp, b := c.do("PATCH", path, body)
+		if resp.StatusCode != 400 || !strings.Contains(string(b), "password_required") {
+			t.Fatalf("%s without the password: %d %s", name, resp.StatusCode, b)
+		}
+	}
+	// Saving the same servers (the settings form always sends them) and
+	// switching TLS mode on the same host stay possible without it.
+	if resp, b := c.do("PATCH", path, map[string]any{"imap": imap, "smtp": smtp, "username": "alice@test", "tlsCaPem": e.cert.CAPEM}); resp.StatusCode != 200 {
+		t.Fatalf("unchanged servers: %d %s", resp.StatusCode, b)
+	}
+	// With the password typed again the new server is tested with that
+	// password, never with the stored one; here the test fails and nothing
+	// is saved.
+	if resp, b := c.do("PATCH", path, map[string]any{"imap": evil, "smtp": smtp, "password": "typed-by-the-user"}); resp.StatusCode != 422 {
+		t.Fatalf("with password: %d %s", resp.StatusCode, b)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if hits.Load() != 1 {
+		t.Fatalf("attacker server contacted %d times, want 1 (the test with the typed password)", hits.Load())
+	}
+	_, b := c.do("GET", path, nil)
+	if got := decode[map[string]any](t, b); fmt.Sprint(got["imap"]) != fmt.Sprint(map[string]any{"host": e.imap.Host, "port": float64(e.imap.Port), "security": "tls"}) {
+		t.Fatalf("account changed: %v", got["imap"])
+	}
+	if !strings.Contains(e.logs.String(), "account servers changed") {
+		t.Fatal("server change not logged")
 	}
 }

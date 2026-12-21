@@ -28,14 +28,14 @@ export async function startOAuth(provider: string, accountId?: number, loginHint
   }
 }
 
-export function EndpointFields({ label, value, onChange }: { label: string; value: Endpoint; onChange: (e: Endpoint) => void }) {
+export function EndpointFields({ label, value, onChange, hostLocked }: { label: string; value: Endpoint; onChange: (e: Endpoint) => void; hostLocked?: boolean }) {
   return (
     <fieldset className="endpoint">
       <legend>{label}</legend>
       <div className="grid3">
         <label>
           {t('wiz.host')}
-          <input value={value.host} onChange={(e) => onChange({ ...value, host: e.target.value.trim() })} required maxLength={253} autoCapitalize="off" spellCheck={false} />
+          <input value={value.host} onChange={(e) => onChange({ ...value, host: e.target.value.trim() })} required maxLength={253} autoCapitalize="off" spellCheck={false} readOnly={hostLocked} />
         </label>
         <label>
           {t('wiz.port')}

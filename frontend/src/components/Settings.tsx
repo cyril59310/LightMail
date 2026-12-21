@@ -551,12 +551,14 @@ function AccountCard({ account: a, open: initiallyOpen }: { account: Account; op
               </label>
             </>
           )}
-          <EndpointFields label={t('wiz.imap')} value={form.imap} onChange={(imap) => setForm({ ...form, imap })} />
-          <EndpointFields label={t('wiz.smtp')} value={form.smtp} onChange={(smtp) => setForm({ ...form, smtp })} />
-          <label>
-            {t('wiz.ca')} {a.hasCustomCa && <span className="tag">✓</span>}
-            <textarea rows={2} value={form.tlsCaPem} onChange={(e) => setForm({ ...form, tlsCaPem: e.target.value })} placeholder="-----BEGIN CERTIFICATE-----" spellCheck={false} />
-          </label>
+          <EndpointFields label={t('wiz.imap')} value={form.imap} onChange={(imap) => setForm({ ...form, imap })} hostLocked={a.authType === 'oauth2'} />
+          <EndpointFields label={t('wiz.smtp')} value={form.smtp} onChange={(smtp) => setForm({ ...form, smtp })} hostLocked={a.authType === 'oauth2'} />
+          {a.authType !== 'oauth2' && (
+            <label>
+              {t('wiz.ca')} {a.hasCustomCa && <span className="tag">✓</span>}
+              <textarea rows={2} value={form.tlsCaPem} onChange={(e) => setForm({ ...form, tlsCaPem: e.target.value })} placeholder="-----BEGIN CERTIFICATE-----" spellCheck={false} />
+            </label>
+          )}
           <label className="setting toggle">
             <span>{t('acct.savesSent')}</span>
             <input type="checkbox" checked={a.smtpSavesSent} onChange={(e) => void patch({ smtpSavesSent: e.target.checked })} />
