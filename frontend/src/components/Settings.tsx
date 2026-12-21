@@ -7,7 +7,7 @@ import type { Account } from '../types'
 import { accountColor, accountLabel, accountLayout, folderLabel, formatSize, moveAccount, orderedAccounts, relativeTime } from '../util'
 import { EndpointFields, startOAuth } from './AccountWizard'
 import { AutoReplySettings } from './AutoReply'
-import { confirmDialog } from './Dialogs'
+import { confirmDialog, passwordDialog } from './Dialogs'
 import { deleteFolder, NewFolderDialog } from './FolderDialog'
 import { RichEditor } from './Editor'
 import { LabelSettings } from './Labels'
@@ -721,6 +721,20 @@ interface UserRow {
   current: boolean
 }
 
+/** Message for a refused user administration request. */
+function adminError(e: unknown): string {
+  if (!(e instanceof ApiError)) return t('err.network')
+  switch (e.code) {
+    case 'last_admin':
+      return t('users.lastAdmin')
+    case 'invalid_credentials':
+      return t('confirm.wrongPassword')
+    case 'locked':
+      return t('login.locked')
+  }
+  return e.message
+}
+
 function Users() {
   const [users, setUsers] = useState<UserRow[] | null>(null)
   const load = () =>
@@ -734,9 +748,11 @@ function Users() {
   const adminCount = users?.filter((u) => u.isAdmin).length ?? 0
 
   const setAdmin = async (u: UserRow, isAdmin: boolean) => {
-    if (!isAdmin && u.current && !(await confirmDialog(t('users.demoteSelf'), { danger: true, confirmLabel: t('users.demote') }))) return
+    const message = u.current && !isAdmin ? t('users.demoteSelf') : isAdmin ? t('users.promoteConfirm', { name: u.username }) : t('users.demoteConfirm', { name: u.username })
+    const confirmPassword = await passwordDialog(message, { danger: !isAdmin, confirmLabel: u.current && !isAdmin ? t('users.demote') : t('act.confirm') })
+    if (confirmPassword === null) return
     try {
-      await api.patch('/users/' + u.id, { isAdmin })
+      await api.patch('/users/' + u.id, { isAdmin, confirmPassword })
       if (u.current && !isAdmin) {
         // Our own rights changed: hide the admin-only parts.
         setState((s) => (s.me?.user ? { me: { ...s.me, user: { ...s.me.user, isAdmin: false } } } : {}))
@@ -746,18 +762,19 @@ function Users() {
       toast(isAdmin ? t('users.promoted', { name: u.username }) : t('users.demoted', { name: u.username }), 'success')
       await load()
     } catch (e) {
-      toast(e instanceof ApiError ? (e.code === 'last_admin' ? t('users.lastAdmin') : e.message) : t('err.network'), 'error')
+      toast(adminError(e), 'error')
     }
   }
 
   const remove = async (u: UserRow) => {
-    if (!(await confirmDialog(t('users.deleteConfirm', { name: u.username }), { danger: true, confirmLabel: t('act.delete') }))) return
+    const confirmPassword = await passwordDialog(t('users.deleteConfirm', { name: u.username }), { danger: true, confirmLabel: t('act.delete') })
+    if (confirmPassword === null) return
     try {
-      await api.del('/users/' + u.id)
+      await api.del('/users/' + u.id, { confirmPassword })
       toast(t('users.deleted', { name: u.username }), 'success')
       await load()
     } catch (e) {
-      toast(e instanceof ApiError ? (e.code === 'last_admin' ? t('users.lastAdmin') : e.message) : t('err.network'), 'error')
+      toast(adminError(e), 'error')
     }
   }
 
@@ -799,10 +816,12 @@ function NewUserForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
   const [error, setError] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    setBusy(true)
     setError('')
+    const confirmPassword = await passwordDialog(isAdmin ? t('users.createAdminConfirm', { name: username.trim() }) : t('users.createConfirm', { name: username.trim() }), { confirmLabel: t('users.create') })
+    if (confirmPassword === null) return
+    setBusy(true)
     try {
-      await api.post('/users', { username: username.trim(), password, isAdmin })
+      await api.post('/users', { username: username.trim(), password, isAdmin, confirmPassword })
       toast(t('users.created', { name: username.trim() }), 'success')
       setUsername('')
       setPassword('')
@@ -812,7 +831,7 @@ function NewUserForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
       if (err instanceof ApiError && err.code === 'username_taken') setError(t('users.taken'))
       else if (err instanceof ApiError && err.code === 'invalid_username') setError(t('users.invalidName'))
       else if (err instanceof ApiError && err.code === 'weak_password') setError(t('users.weakPassword'))
-      else setError(err instanceof ApiError ? err.message : t('err.network'))
+      else setError(adminError(err))
     } finally {
       setBusy(false)
     }

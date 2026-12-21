@@ -246,6 +246,14 @@ func (m *Manager) checkPassword(u *store.User, password string) error {
 	return nil
 }
 
+// ConfirmPassword re-checks the password of a signed-in user before a
+// sensitive action (user administration). It shares the re-confirmation
+// counter of ChangePassword: a stolen session cannot use it to guess the
+// password, and it is independent of the login lockouts.
+func (m *Manager) ConfirmPassword(u *store.User, password string) error {
+	return m.checkPassword(u, password)
+}
+
 // ChangePassword verifies the current password, stores the new hash and
 // revokes other sessions.
 func (m *Manager) ChangePassword(ctx context.Context, u *store.User, current, next, keepSession string) error {

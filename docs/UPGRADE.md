@@ -20,6 +20,8 @@ Si vous avez figé la version (`LIGHTMAIL_VERSION=…` dans `.env`), changez-la 
 
 **Proxys de confiance (`LIGHTMAIL_TRUSTED_PROXIES`)** : la valeur par défaut est désormais `auto` (boucle locale et réseaux privés directement reliés au conteneur). Les anciens `.env` contiennent `LIGHTMAIL_TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`, qui laisse toute machine d'un réseau privé falsifier son adresse : remplacez-la par `auto`. Ajoutez l'adresse de votre proxy s'il tourne sur une autre machine (`auto,192.168.1.10/32`). `X-Real-IP` n'est plus lu : un proxy qui ne transmettait que cet en-tête doit envoyer `X-Forwarded-For`.
 
+**Administration des utilisateurs** : créer un utilisateur, changer son rôle ou le supprimer redemande désormais le mot de passe de l'administrateur. Un script qui utilise l'API (`POST /users`, `PATCH` et `DELETE /users/{id}`) doit envoyer `confirmPassword` dans le corps JSON. La ligne de commande (`lightmail user …`) n'est pas concernée.
+
 Installation construite depuis les sources : remplacez l'étape 2 par `git pull && docker compose -f docker-compose.yml -f docker-compose.build.yml build`, et l'étape 3 par `make up-local`.
 
 Au démarrage, les migrations de schéma (`backend/migrations/NNNN_*.sql`) sont appliquées dans l'ordre, chacune dans sa propre transaction. Une migration en échec annule ses modifications et empêche le démarrage : la base reste dans son état antérieur.

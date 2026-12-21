@@ -2031,6 +2031,13 @@ legend {
   margin: 0 0 16px;
   white-space: pre-wrap;
 }
+/* Password confirmation: the .form gap already spaces text, field and buttons. */
+.confirm-form > .confirm-text {
+  margin: 0;
+}
+.confirm-form > .row.end {
+  margin-top: 4px;
+}
 
 /* ---- overlays ---- */
 .modal-backdrop {

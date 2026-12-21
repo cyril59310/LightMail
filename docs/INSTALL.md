@@ -138,7 +138,7 @@ docker compose exec lightmail lightmail user reset-2fa alice           # désact
 
 `set-password` et `reset-2fa` ferment toutes les sessions de l'utilisateur.
 
-**Rôles.** Le premier utilisateur est toujours administrateur. Les administrateurs voient l'état du système et les métriques, changent le logo et gèrent les utilisateurs dans *Paramètres › Utilisateurs* : création (avec ou sans rôle administrateur), changement de rôle, suppression. Les utilisateurs classiques ne gèrent que leurs propres comptes mail et paramètres. Il reste toujours au moins un administrateur.
+**Rôles.** Le premier utilisateur est toujours administrateur. Les administrateurs voient l'état du système et les métriques, changent le logo et gèrent les utilisateurs dans *Paramètres › Utilisateurs* : création (avec ou sans rôle administrateur), changement de rôle, suppression. Chacune de ces actions redemande votre mot de passe. Les utilisateurs classiques ne gèrent que leurs propres comptes mail et paramètres. Il reste toujours au moins un administrateur.
 
 ## Renommer l'application
 

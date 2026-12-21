@@ -890,23 +890,23 @@ func TestAdminOnlyFunctions(t *testing.T) {
 		t.Fatalf("list users: %d %s", resp.StatusCode, b)
 	}
 	// The only administrator cannot lose the role.
-	if resp, _ := admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", users[0].ID), map[string]bool{"isAdmin": false}); resp.StatusCode != 409 {
+	if resp, _ := admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", users[0].ID), map[string]any{"isAdmin": false, "confirmPassword": adminPassword}); resp.StatusCode != 409 {
 		t.Fatalf("demoting the last admin: %d", resp.StatusCode)
 	}
-	if resp, _ := admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", bob.ID), map[string]bool{"isAdmin": true}); resp.StatusCode != 204 {
+	if resp, _ := admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", bob.ID), map[string]any{"isAdmin": true, "confirmPassword": adminPassword}); resp.StatusCode != 204 {
 		t.Fatalf("promote bob: %d", resp.StatusCode)
 	}
 	if resp, _ := user.do("GET", "/api/v1/status", nil); resp.StatusCode != 200 {
 		t.Fatalf("promoted user cannot read the status: %d", resp.StatusCode)
 	}
 	// With two administrators, one can step down.
-	if resp, _ := admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", users[0].ID), map[string]bool{"isAdmin": false}); resp.StatusCode != 204 {
+	if resp, _ := admin.do("PATCH", fmt.Sprintf("/api/v1/users/%d", users[0].ID), map[string]any{"isAdmin": false, "confirmPassword": adminPassword}); resp.StatusCode != 204 {
 		t.Fatalf("demote admin: %d", resp.StatusCode)
 	}
 	if resp, _ := admin.do("GET", "/api/v1/status", nil); resp.StatusCode != 403 {
 		t.Fatalf("demoted admin still reads the status: %d", resp.StatusCode)
 	}
-	if resp, _ := admin.do("PATCH", "/api/v1/users/9999", map[string]bool{"isAdmin": true}); resp.StatusCode != 403 {
+	if resp, _ := admin.do("PATCH", "/api/v1/users/9999", map[string]any{"isAdmin": true, "confirmPassword": adminPassword}); resp.StatusCode != 403 {
 		t.Fatalf("demoted admin can still manage users: %d", resp.StatusCode)
 	}
 }
@@ -916,16 +916,16 @@ func TestManageUsersOverHTTP(t *testing.T) {
 	admin := e.client()
 	admin.login("admin", adminPassword)
 
-	if resp, _ := admin.do("POST", "/api/v1/users", map[string]any{"username": "carol", "password": "short"}); resp.StatusCode != 400 {
+	if resp, _ := admin.do("POST", "/api/v1/users", map[string]any{"username": "carol", "password": "short", "confirmPassword": adminPassword}); resp.StatusCode != 400 {
 		t.Fatalf("weak password accepted: %d", resp.StatusCode)
 	}
-	if resp, _ := admin.do("POST", "/api/v1/users", map[string]any{"username": "bad name", "password": "carol-Secret-Pass-1"}); resp.StatusCode != 400 {
+	if resp, _ := admin.do("POST", "/api/v1/users", map[string]any{"username": "bad name", "password": "carol-Secret-Pass-1", "confirmPassword": adminPassword}); resp.StatusCode != 400 {
 		t.Fatalf("invalid username accepted: %d", resp.StatusCode)
 	}
-	if resp, _ := admin.do("POST", "/api/v1/users", map[string]any{"username": "ADMIN", "password": "carol-Secret-Pass-1"}); resp.StatusCode != 409 {
+	if resp, _ := admin.do("POST", "/api/v1/users", map[string]any{"username": "ADMIN", "password": "carol-Secret-Pass-1", "confirmPassword": adminPassword}); resp.StatusCode != 409 {
 		t.Fatalf("duplicate username (case-insensitive) accepted: %d", resp.StatusCode)
 	}
-	resp, b := admin.do("POST", "/api/v1/users", map[string]any{"username": "carol", "password": "carol-Secret-Pass-1", "isAdmin": true})
+	resp, b := admin.do("POST", "/api/v1/users", map[string]any{"username": "carol", "password": "carol-Secret-Pass-1", "isAdmin": true, "confirmPassword": adminPassword})
 	if resp.StatusCode != 201 {
 		t.Fatalf("create user: %d %s", resp.StatusCode, b)
 	}
@@ -936,7 +936,7 @@ func TestManageUsersOverHTTP(t *testing.T) {
 	if !carol.IsAdmin {
 		t.Fatal("isAdmin not applied")
 	}
-	resp, b = admin.do("POST", "/api/v1/users", map[string]any{"username": "dave", "password": "dave-Secret-Pass-1"})
+	resp, b = admin.do("POST", "/api/v1/users", map[string]any{"username": "dave", "password": "dave-Secret-Pass-1", "confirmPassword": adminPassword})
 	dave := decode[struct {
 		ID      int64
 		IsAdmin bool
@@ -958,10 +958,10 @@ func TestManageUsersOverHTTP(t *testing.T) {
 
 	_, b = admin.do("GET", "/api/v1/auth/me", nil)
 	selfID := int64(decode[struct{ User struct{ ID float64 } }](t, b).User.ID)
-	if resp, _ := admin.do("DELETE", fmt.Sprintf("/api/v1/users/%d", selfID), nil); resp.StatusCode != 400 {
+	if resp, _ := admin.do("DELETE", fmt.Sprintf("/api/v1/users/%d", selfID), map[string]any{"confirmPassword": adminPassword}); resp.StatusCode != 400 {
 		t.Fatalf("self deletion: %d", resp.StatusCode)
 	}
-	if resp, _ := admin.do("DELETE", fmt.Sprintf("/api/v1/users/%d", dave.ID), nil); resp.StatusCode != 204 {
+	if resp, _ := admin.do("DELETE", fmt.Sprintf("/api/v1/users/%d", dave.ID), map[string]any{"confirmPassword": adminPassword}); resp.StatusCode != 204 {
 		t.Fatalf("delete user: %d", resp.StatusCode)
 	}
 	// The deleted user's session and password stop working.
@@ -1482,7 +1482,7 @@ func TestOutboundConnectionPolicy(t *testing.T) {
 
 	admin := e.client()
 	admin.login("admin", adminPassword)
-	if resp, b := admin.do("POST", "/api/v1/users", map[string]any{"username": "bob", "password": "bob-Secret-Pass-1"}); resp.StatusCode != 201 {
+	if resp, b := admin.do("POST", "/api/v1/users", map[string]any{"username": "bob", "password": "bob-Secret-Pass-1", "confirmPassword": adminPassword}); resp.StatusCode != 201 {
 		t.Fatalf("create bob: %d %s", resp.StatusCode, b)
 	}
 	bob := e.client()
@@ -1611,5 +1611,79 @@ func TestAccountServerChangeNeedsPassword(t *testing.T) {
 	}
 	if !strings.Contains(e.logs.String(), "account servers changed") {
 		t.Fatal("server change not logged")
+	}
+}
+
+// User administration asks the administrator's password again: a stolen
+// administrator session cannot plant another administrator or delete users.
+func TestUserAdministrationNeedsPassword(t *testing.T) {
+	e := startE2E(t)
+	admin := e.client()
+	admin.login("admin", adminPassword)
+	bob, err := e.app.DB.CreateUser(context.Background(), "bob", mustHash(t), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobPath := fmt.Sprintf("/api/v1/users/%d", bob.ID)
+	isAdmin := func(name string) (found, admin bool) {
+		users, _ := e.app.DB.ListUsers(context.Background())
+		for _, u := range users {
+			if u.Username == name {
+				return true, u.IsAdmin
+			}
+		}
+		return false, false
+	}
+
+	attempts := []struct {
+		name, method, path string
+		body               map[string]any
+	}{
+		{"create", "POST", "/api/v1/users", map[string]any{"username": "mallory", "password": "mallory-Secret-1", "isAdmin": true}},
+		{"promote", "PATCH", bobPath, map[string]any{"isAdmin": true}},
+		{"delete", "DELETE", bobPath, map[string]any{}},
+	}
+	for _, a := range attempts {
+		// No password: refused without counting an attempt.
+		if resp, b := admin.do(a.method, a.path, a.body); resp.StatusCode != 400 || !strings.Contains(string(b), "confirm_required") {
+			t.Fatalf("%s without password: %d %s", a.name, resp.StatusCode, b)
+		}
+		wrong := map[string]any{"confirmPassword": "not-the-password"}
+		for k, v := range a.body {
+			wrong[k] = v
+		}
+		if resp, b := admin.do(a.method, a.path, wrong); resp.StatusCode != 403 || !strings.Contains(string(b), "invalid_credentials") {
+			t.Fatalf("%s with a wrong password: %d %s", a.name, resp.StatusCode, b)
+		}
+	}
+	if found, _ := isAdmin("mallory"); found {
+		t.Fatal("user created without the password")
+	}
+	if found, adm := isAdmin("bob"); !found || adm {
+		t.Fatalf("bob changed without the password: found=%v admin=%v", found, adm)
+	}
+	if !strings.Contains(e.logs.String(), "administration refused: wrong password") {
+		t.Fatal("refusal not logged")
+	}
+
+	// The wrong guesses share the re-confirmation lockout: after a few more,
+	// even the right password is refused for a while.
+	locked := false
+	for range 10 {
+		resp, _ := admin.do("PATCH", bobPath, map[string]any{"isAdmin": true, "confirmPassword": "still-wrong"})
+		if resp.StatusCode == 429 {
+			locked = true
+			break
+		}
+	}
+	if !locked {
+		t.Fatal("no lockout after repeated wrong passwords")
+	}
+	if resp, _ := admin.do("PATCH", bobPath, map[string]any{"isAdmin": true, "confirmPassword": adminPassword}); resp.StatusCode != 429 {
+		t.Fatalf("right password accepted while locked: %d", resp.StatusCode)
+	}
+	// Login lockouts are separate: the administrator can still sign in.
+	if resp := e.client().login("admin", adminPassword); resp.StatusCode != 200 {
+		t.Fatalf("login blocked by the re-confirmation lockout: %d", resp.StatusCode)
 	}
 }

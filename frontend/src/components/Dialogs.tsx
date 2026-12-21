@@ -8,7 +8,9 @@ interface ConfirmReq {
   message: string
   confirmLabel?: string
   danger?: boolean
-  resolve: (ok: boolean) => void
+  /** Ask for the user's own password; resolve receives it (null when cancelled). */
+  password?: boolean
+  resolve: (value: string | null) => void
 }
 
 let pushConfirm: ((r: ConfirmReq) => void) | null = null
@@ -17,13 +19,24 @@ let pushConfirm: ((r: ConfirmReq) => void) | null = null
 export function confirmDialog(message: string, opts: { confirmLabel?: string; danger?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => {
     if (!pushConfirm) return resolve(false)
-    pushConfirm({ message, ...opts, resolve })
+    pushConfirm({ message, ...opts, resolve: (v) => resolve(v !== null) })
+  })
+}
+
+/** Confirmation that asks for the user's own password (user administration).
+ * Resolves with the password, or null when cancelled. */
+export function passwordDialog(message: string, opts: { confirmLabel?: string; danger?: boolean } = {}): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (!pushConfirm) return resolve(null)
+    pushConfirm({ message, ...opts, password: true, resolve })
   })
 }
 
 export function ConfirmHost() {
   const [req, setReq] = useState<ConfirmReq | null>(null)
+  const [password, setPassword] = useState('')
   const okRef = useRef<HTMLButtonElement>(null)
+  const pwRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     pushConfirm = setReq
     return () => {
@@ -31,24 +44,42 @@ export function ConfirmHost() {
     }
   }, [])
   useEffect(() => {
-    if (req) okRef.current?.focus()
+    if (!req) return
+    setPassword('')
+    if (req.password) pwRef.current?.focus()
+    else okRef.current?.focus()
   }, [req])
   if (!req) return null
   const close = (ok: boolean) => {
-    req.resolve(ok)
+    req.resolve(ok ? password : null)
     setReq(null)
+    setPassword('')
   }
   return (
     <Modal onClose={() => close(false)} small>
-      <p className="confirm-text">{req.message}</p>
-      <div className="row end gap">
-        <button className="btn" onClick={() => close(false)}>
-          {t('act.cancel')}
-        </button>
-        <button ref={okRef} className={'btn ' + (req.danger ? 'danger' : 'primary')} onClick={() => close(true)}>
-          {req.confirmLabel ?? t('act.confirm')}
-        </button>
-      </div>
+      <form
+        className={req.password ? 'form confirm-form' : undefined}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!req.password || password) close(true)
+        }}
+      >
+        <p className="confirm-text">{req.message}</p>
+        {req.password && (
+          <label>
+            {t('confirm.password')}
+            <input ref={pwRef} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={1024} required />
+          </label>
+        )}
+        <div className="row end gap">
+          <button type="button" className="btn" onClick={() => close(false)}>
+            {t('act.cancel')}
+          </button>
+          <button ref={okRef} type="submit" className={'btn ' + (req.danger ? 'danger' : 'primary')} disabled={req.password && !password}>
+            {req.confirmLabel ?? t('act.confirm')}
+          </button>
+        </div>
+      </form>
     </Modal>
   )
 }
