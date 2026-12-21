@@ -1442,3 +1442,32 @@ func TestPasswordChangeRateLimited(t *testing.T) {
 		t.Fatalf("session after lockout: %d", resp.StatusCode)
 	}
 }
+
+func TestTrustedDeviceCookie(t *testing.T) {
+	e := startE2E(t)
+	owner := e.client()
+	resp := owner.login("admin", adminPassword)
+	var dev *http.Cookie
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "lm_device" {
+			dev = ck
+		}
+	}
+	if dev == nil || !dev.HttpOnly || dev.Path != "/api/v1/auth/login" || dev.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("device cookie: %+v", dev)
+	}
+	owner.do("POST", "/api/v1/auth/logout", nil)
+
+	// An attacker locks the admin username.
+	attacker := e.client()
+	for range 6 {
+		attacker.login("admin", "guess-guess-guess")
+	}
+	if resp := attacker.login("admin", adminPassword); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("new browser during the attack: %d, want 429", resp.StatusCode)
+	}
+	// The owner's browser (same IP here) still signs in.
+	if resp := owner.login("admin", adminPassword); resp.StatusCode != 200 {
+		t.Fatalf("trusted browser during the attack: %d", resp.StatusCode)
+	}
+}

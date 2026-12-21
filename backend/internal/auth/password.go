@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -20,7 +21,7 @@ import (
 // Argon2id parameters: OWASP recommended alternative m=19 MiB, t=2, p=1
 // (same security level as m=46 MiB, t=1, lighter on small VPS). Hashing is
 // limited to two concurrent operations and memory is returned to the OS
-// right after, so logins do not inflate the resident footprint.
+// once hashing stops, so logins do not inflate the resident footprint.
 const (
 	argonTime    = 2
 	argonMemory  = 19 * 1024
@@ -96,9 +97,34 @@ func hashWithLimit(f func() []byte) []byte {
 	hashSem <- struct{}{}
 	defer func() {
 		<-hashSem
-		debug.FreeOSMemory()
+		scheduleFreeMemory()
 	}()
 	return f()
+}
+
+// freeMemoryDelay groups the release of hashing memory: a full collection
+// after every hash made each login attempt costly (an easy way to load the
+// CPU), so memory is returned once no hash ran for this delay.
+const freeMemoryDelay = 2 * time.Second
+
+var freeMemory struct {
+	sync.Mutex
+	timer *time.Timer
+}
+
+func scheduleFreeMemory() {
+	freeMemory.Lock()
+	defer freeMemory.Unlock()
+	if freeMemory.timer == nil {
+		freeMemory.timer = time.AfterFunc(freeMemoryDelay, func() {
+			if len(hashSem) > 0 { // hashing again: its end reschedules
+				return
+			}
+			debug.FreeOSMemory()
+		})
+		return
+	}
+	freeMemory.timer.Reset(freeMemoryDelay)
 }
 
 // dummyHash is verified when the user does not exist, so that response

@@ -285,9 +285,21 @@ func TestPasswordChecksAreRateLimited(t *testing.T) {
 	if err := m.ChangePassword(ctx, u, "very-secret-pass", "another-new-pass", ""); !errors.As(err, &le) {
 		t.Fatalf("password change after 6 failures: %v, want a lockout", err)
 	}
-	// ...and with the login attempts: the login is locked too.
-	if _, _, _, err := m.Login(ctx, "admin", "very-secret-pass", "1.1.1.1", ""); !errors.As(err, &le) {
-		t.Fatalf("login after 6 failed re-confirmations: %v, want a lockout", err)
+	// The two limiters are independent: failed logins (which anyone can
+	// cause) do not keep a signed-in owner from managing the account.
+	if _, _, _, err := m.Login(ctx, "admin", "very-secret-pass", "1.1.1.1", ""); err != nil {
+		t.Fatalf("login after failed re-confirmations: %v", err)
+	}
+	m3 := NewManager(db, time.Hour, 24*time.Hour)
+	m3.Keyring = kr
+	for range 6 {
+		m3.Login(ctx, "admin", "wrong-password-x", "1.1.1.1", "")
+	}
+	if _, _, _, err := m3.Login(ctx, "admin", "very-secret-pass", "1.1.1.1", ""); !errors.As(err, &le) {
+		t.Fatalf("login after 6 failures: %v, want a lockout", err)
+	}
+	if err := m3.ChangePassword(ctx, u, "very-secret-pass", "very-secret-pass", ""); err != nil {
+		t.Fatalf("password change while the login is locked: %v", err)
 	}
 
 	// A correct password does not clear the counter.
@@ -303,4 +315,76 @@ func TestPasswordChecksAreRateLimited(t *testing.T) {
 	if _, _, err := m2.TOTPSetup(ctx, u, "very-secret-pass", "LightMail"); !errors.As(err, &le) {
 		t.Fatalf("a success must not reset the attempts: %v", err)
 	}
+}
+
+func TestTrustedDeviceEscapesLockout(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t)
+	EnsureAdmin(ctx, db, "admin", "very-secret-pass")
+	db.CreateUser(ctx, "bob", mustHashT(t, "bob-secret-pass"), false)
+	m := NewManager(db, time.Hour, 24*time.Hour)
+	kr, _ := crypto.NewKeyring(bytes.Repeat([]byte{7}, 32))
+	m.Keyring = kr
+	cur := time.Now()
+	m.now = func() time.Time { return cur }
+	login := func(user, pass, device, ip string) (*LoginResult, error) {
+		return m.Authenticate(ctx, LoginAttempt{Username: user, Password: pass, Device: device, IP: ip})
+	}
+	var le *LockoutError
+
+	res, err := login("admin", "very-secret-pass", "", "10.0.0.1")
+	if err != nil || res.Device == "" {
+		t.Fatalf("first login: %v %+v", err, res)
+	}
+	device := res.Device
+	bobRes, _ := login("bob", "bob-secret-pass", "", "10.0.0.2")
+
+	// An attacker locks the admin username and their own IP.
+	for range 12 {
+		login("admin", "guess-guess-guess", "", "203.0.113.9")
+	}
+	if _, err := login("admin", "very-secret-pass", "", "10.0.0.1"); !errors.As(err, &le) {
+		t.Fatalf("new device during the attack: %v, want a lockout", err)
+	}
+	// The owner's usual browser still gets in, even from the attacker's IP
+	// (shared network) and renews its token.
+	res, err = login("admin", "very-secret-pass", device, "203.0.113.9")
+	if err != nil || res.Device == "" || res.Device == device {
+		t.Fatalf("trusted device during the attack: %v", err)
+	}
+
+	// A device token only helps its own user.
+	if _, err := login("admin", "very-secret-pass", bobRes.Device, "10.0.0.1"); !errors.As(err, &le) {
+		t.Fatalf("another user's device token: %v, want a lockout", err)
+	}
+	// A forged or tampered token is ignored.
+	if _, err := login("admin", "very-secret-pass", device[:len(device)-2]+"AA", "10.0.0.1"); !errors.As(err, &le) {
+		t.Fatalf("tampered device token: %v, want a lockout", err)
+	}
+	// The device has its own lockout: a stolen token gives no more guesses.
+	for range 6 {
+		login("admin", "guess-guess-guess", device, "198.51.100.7")
+	}
+	if _, err := login("admin", "very-secret-pass", device, "10.0.0.1"); !errors.As(err, &le) {
+		t.Fatalf("device after 6 failures: %v, want a lockout", err)
+	}
+	// Expired tokens are not trusted.
+	cur = cur.Add(DeviceTTL + time.Hour)
+	if _, _, ok := m.parseDevice(res.Device); ok {
+		t.Fatal("expired device token accepted")
+	}
+	// Without a keyring, no device token is issued.
+	m2 := NewManager(db, time.Hour, 24*time.Hour)
+	if r, err := m2.Authenticate(ctx, LoginAttempt{Username: "bob", Password: "bob-secret-pass", IP: "10.0.0.3"}); err != nil || r.Device != "" {
+		t.Fatalf("no keyring: %v %q", err, r.Device)
+	}
+}
+
+func mustHashT(t *testing.T, pw string) string {
+	t.Helper()
+	h, err := HashPassword(pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }

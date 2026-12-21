@@ -80,3 +80,15 @@ func TestEmpty(t *testing.T) {
 		t.Fatal("empty handling")
 	}
 }
+
+func TestMAC(t *testing.T) {
+	k1, _ := NewKeyring(bytes.Repeat([]byte{1}, 32))
+	k2, _ := NewKeyring(bytes.Repeat([]byte{2}, 32))
+	mac := k1.MAC("ctx-a", []byte("data"))
+	if !k1.VerifyMAC("ctx-a", []byte("data"), mac) {
+		t.Fatal("valid MAC refused")
+	}
+	if k1.VerifyMAC("ctx-b", []byte("data"), mac) || k1.VerifyMAC("ctx-a", []byte("datA"), mac) || k2.VerifyMAC("ctx-a", []byte("data"), mac) {
+		t.Fatal("MAC accepted for another context, data or key")
+	}
+}

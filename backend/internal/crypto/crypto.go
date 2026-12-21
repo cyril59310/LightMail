@@ -10,6 +10,7 @@ package crypto
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -35,6 +36,7 @@ type key struct {
 type Keyring struct {
 	primary key
 	all     map[string]key
+	macKey  []byte // derived from the primary key, for MAC
 }
 
 func NewKeyring(primary []byte, old ...[]byte) (*Keyring, error) {
@@ -42,7 +44,8 @@ func NewKeyring(primary []byte, old ...[]byte) (*Keyring, error) {
 	if err != nil {
 		return nil, err
 	}
-	kr := &Keyring{primary: p, all: map[string]key{p.id: p}}
+	mk := sha256.Sum256(append([]byte("lightmail-mac-key:"), primary...))
+	kr := &Keyring{primary: p, all: map[string]key{p.id: p}, macKey: mk[:]}
 	for _, o := range old {
 		k, err := newKey(o)
 		if err != nil {
@@ -122,6 +125,22 @@ func (k *Keyring) NeedsRotation(ciphertext string) bool {
 	}
 	parts := strings.SplitN(ciphertext, ".", 3)
 	return len(parts) != 3 || parts[1] != k.primary.id
+}
+
+// MAC authenticates data for a purpose (HMAC-SHA256 with a key derived
+// from the primary key): a value signed for one context does not verify
+// in another. A key rotation invalidates every MAC.
+func (k *Keyring) MAC(context string, data []byte) []byte {
+	h := hmac.New(sha256.New, k.macKey)
+	h.Write([]byte(context))
+	h.Write([]byte{0})
+	h.Write(data)
+	return h.Sum(nil)
+}
+
+// VerifyMAC checks a MAC produced by MAC in constant time.
+func (k *Keyring) VerifyMAC(context string, data, mac []byte) bool {
+	return hmac.Equal(k.MAC(context, data), mac)
 }
 
 // RandomToken returns n random bytes encoded as base64url.

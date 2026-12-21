@@ -138,11 +138,11 @@ func (m *Manager) verifySecondFactor(ctx context.Context, userID int64, code str
 	return false, nil
 }
 
-// checkSecondFactor wraps verifySecondFactor with the per-user brute-force
-// limiter.
+// checkSecondFactor wraps verifySecondFactor, for a signed-in user, with
+// the re-confirmation limiter (see checkPassword).
 func (m *Manager) checkSecondFactor(ctx context.Context, u *store.User, code string) error {
-	key := limiterKey(u.Username)
-	if ok, d := m.userLimiter.Allow(key); !ok {
+	key := reconfirmKey(u)
+	if ok, d := m.reconfirmLimiter.Allow(key); !ok {
 		return &LockoutError{d}
 	}
 	ok, err := m.verifySecondFactor(ctx, u.ID, code)
@@ -150,7 +150,7 @@ func (m *Manager) checkSecondFactor(ctx context.Context, u *store.User, code str
 		return err
 	}
 	if !ok {
-		m.userLimiter.Fail(key)
+		m.reconfirmLimiter.Fail(key)
 		return ErrInvalidTOTP
 	}
 	return nil

@@ -84,7 +84,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid", "username and password are required")
 		return
 	}
-	sess, token, u, err := s.Auth.LoginWithCode(r.Context(), req.Username, req.Password, req.Code, s.clientIP(r), r.UserAgent())
+	device := ""
+	if c, err := r.Cookie(auth.DeviceCookieName); err == nil {
+		device = c.Value
+	}
+	res, err := s.Auth.Authenticate(r.Context(), auth.LoginAttempt{
+		Username: req.Username, Password: req.Password, Code: req.Code,
+		Device: device, IP: s.clientIP(r), UserAgent: r.UserAgent(),
+	})
 	var le *auth.LockoutError
 	switch {
 	case errors.As(err, &le):
@@ -112,7 +119,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		_ = s.Auth.Logout(r.Context(), old.ID)
 		s.Hub.DisconnectSession(userFrom(r).ID, old.ID)
 	}
-	s.setSessionCookie(w, token, int(time.Until(time.Unix(sess.ExpiresAt, 0)).Seconds()))
+	sess, u := res.Session, res.User
+	s.setSessionCookie(w, res.Token, int(time.Until(time.Unix(sess.ExpiresAt, 0)).Seconds()))
+	if res.Device != "" {
+		// Trusted device (see auth/device.go): only sent to the login.
+		http.SetCookie(w, &http.Cookie{
+			Name: auth.DeviceCookieName, Value: res.Device, Path: "/api/v1/auth/login",
+			MaxAge: int(auth.DeviceTTL.Seconds()), HttpOnly: true, Secure: s.Cfg.CookieSecure,
+			SameSite: http.SameSiteStrictMode,
+		})
+	}
 	s.Log.Info("login", "user_id", u.ID, "ip", s.clientIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{"user": map[string]any{"id": u.ID, "username": u.Username}, "csrfToken": sess.CSRFToken})
 }

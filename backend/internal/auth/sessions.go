@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,7 +25,12 @@ type Manager struct {
 	absoluteTTL time.Duration
 	ipLimiter   *Limiter
 	userLimiter *Limiter
-	now         func() time.Time
+	// deviceLimiter replaces the two above for trusted devices.
+	deviceLimiter *Limiter
+	// reconfirmLimiter limits password and code re-confirmations of
+	// signed-in users (see checkPassword), apart from the login lockouts.
+	reconfirmLimiter *Limiter
+	now              func() time.Time
 	// Keyring encrypts the TOTP secrets; two-factor authentication is
 	// unavailable without it.
 	Keyring *crypto.Keyring
@@ -39,7 +45,10 @@ func NewManager(db *store.DB, idleTTL, absoluteTTL time.Duration) *Manager {
 		ipLimiter: NewLimiter(10, time.Minute, time.Hour, time.Hour),
 		// Username: 5 free failures then 30 s doubling up to 15 min.
 		userLimiter: NewLimiter(5, 30*time.Second, 15*time.Minute, time.Hour),
-		now:         time.Now,
+		// Trusted device, and re-confirmations: same rule as the username.
+		deviceLimiter:    NewLimiter(5, 30*time.Second, 15*time.Minute, time.Hour),
+		reconfirmLimiter: NewLimiter(5, 30*time.Second, 15*time.Minute, time.Hour),
+		now:              time.Now,
 	}
 }
 
@@ -59,46 +68,87 @@ func (m *Manager) Login(ctx context.Context, username, password, ip, ua string) 
 // (a TOTP or recovery code). Without a code such users get ErrTOTPRequired,
 // only after a correct password.
 func (m *Manager) LoginWithCode(ctx context.Context, username, password, code, ip, ua string) (*store.Session, string, *store.User, error) {
-	username = strings.TrimSpace(username)
-	userKey := limiterKey(username)
-	ipKey := "ip:" + ip
-	if ok, d := m.ipLimiter.Allow(ipKey); !ok {
-		return nil, "", nil, &LockoutError{d}
+	res, err := m.Authenticate(ctx, LoginAttempt{Username: username, Password: password, Code: code, IP: ip, UserAgent: ua})
+	if err != nil {
+		return nil, "", nil, err
 	}
-	if ok, d := m.userLimiter.Allow(userKey); !ok {
-		return nil, "", nil, &LockoutError{d}
-	}
+	return res.Session, res.Token, res.User, nil
+}
+
+// LoginAttempt is a sign-in request.
+type LoginAttempt struct {
+	Username, Password string
+	Code               string // second factor, when enabled
+	Device             string // device token from the browser, if any
+	IP, UserAgent      string
+}
+
+// LoginResult is a successful sign-in.
+type LoginResult struct {
+	Session *store.Session
+	Token   string // session token for the cookie
+	User    *store.User
+	Device  string // renewed device token for the cookie ("" if unavailable)
+}
+
+type limit struct {
+	l   *Limiter
+	key string
+}
+
+// Authenticate verifies a sign-in request and creates a session. A valid
+// device token of the same user replaces the per-IP and per-username
+// lockouts with the lockout of that device (see device.go).
+func (m *Manager) Authenticate(ctx context.Context, a LoginAttempt) (*LoginResult, error) {
+	username := strings.TrimSpace(a.Username)
 	u, err := m.db.UserByName(ctx, username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return nil, "", nil, err
+		return nil, err
+	}
+	var limits []limit
+	if devUser, devID, ok := m.parseDevice(a.Device); ok && u != nil && devUser == u.ID {
+		limits = []limit{{m.deviceLimiter, "d:" + devID}}
+	} else {
+		limits = []limit{{m.ipLimiter, "ip:" + a.IP}, {m.userLimiter, limiterKey(username)}}
+	}
+	for _, x := range limits {
+		if ok, d := x.l.Allow(x.key); !ok {
+			return nil, &LockoutError{d}
+		}
+	}
+	fail := func(err error) (*LoginResult, error) {
+		for _, x := range limits {
+			x.l.Fail(x.key)
+		}
+		return nil, err
 	}
 	hash := dummyHash()
 	if u != nil {
 		hash = u.PasswordHash
 	}
-	if !VerifyPassword(hash, password) || u == nil {
-		m.ipLimiter.Fail(ipKey)
-		m.userLimiter.Fail(userKey)
-		return nil, "", nil, ErrInvalidCredentials
+	if !VerifyPassword(hash, a.Password) || u == nil {
+		return fail(ErrInvalidCredentials)
 	}
 	if u.TOTPEnabled {
-		if strings.TrimSpace(code) == "" {
-			return nil, "", nil, ErrTOTPRequired
+		if strings.TrimSpace(a.Code) == "" {
+			return nil, ErrTOTPRequired
 		}
-		ok, err := m.verifySecondFactor(ctx, u.ID, code)
+		ok, err := m.verifySecondFactor(ctx, u.ID, a.Code)
 		if err != nil {
-			return nil, "", nil, err
+			return nil, err
 		}
 		if !ok {
-			m.ipLimiter.Fail(ipKey)
-			m.userLimiter.Fail(userKey)
-			return nil, "", nil, ErrInvalidTOTP
+			return fail(ErrInvalidTOTP)
 		}
 	}
-	m.ipLimiter.Succeed(ipKey)
-	m.userLimiter.Succeed(userKey)
-	s, tok, err := m.create(ctx, u.ID, ip, ua)
-	return s, tok, u, err
+	for _, x := range limits {
+		x.l.Succeed(x.key)
+	}
+	s, tok, err := m.create(ctx, u.ID, a.IP, a.UserAgent)
+	if err != nil {
+		return nil, err
+	}
+	return &LoginResult{Session: s, Token: tok, User: u, Device: m.issueDevice(u.ID)}, nil
 }
 
 func (m *Manager) create(ctx context.Context, userID int64, ip, ua string) (*store.Session, string, error) {
@@ -171,23 +221,26 @@ func (m *Manager) LogoutOthers(ctx context.Context, userID int64, keep string) e
 	return m.db.DeleteUserSessions(ctx, userID, keep)
 }
 
-// limiterKey is the per-user brute-force key, shared by the login and by
-// every password or code check of a signed-in user, so attempts add up
-// whatever the route.
+// limiterKey is the per-username key of the login lockout.
 func limiterKey(username string) string { return "u:" + strings.ToLower(username) }
 
+// reconfirmKey is the key of the re-confirmation limiter of a signed-in
+// user. It is distinct from the login lockout, which anyone can trigger:
+// failed logins do not keep the owner from managing their account.
+func reconfirmKey(u *store.User) string { return "r:" + strconv.FormatInt(u.ID, 10) }
+
 // checkPassword verifies the password of a signed-in user (re-confirmation
-// before a sensitive change) under the per-user brute-force limiter: a
-// stolen session cannot be used to guess the password. A success does not
-// clear the counter, so a known password cannot reset the attempts at the
-// second factor checked next.
+// before a sensitive change) under a brute-force limiter: a stolen session
+// cannot be used to guess the password. A success does not clear the
+// counter, so a known password cannot reset the attempts at the second
+// factor checked next (checkSecondFactor shares the counter).
 func (m *Manager) checkPassword(u *store.User, password string) error {
-	key := limiterKey(u.Username)
-	if ok, d := m.userLimiter.Allow(key); !ok {
+	key := reconfirmKey(u)
+	if ok, d := m.reconfirmLimiter.Allow(key); !ok {
 		return &LockoutError{d}
 	}
 	if len(password) > 1024 || !VerifyPassword(u.PasswordHash, password) {
-		m.userLimiter.Fail(key)
+		m.reconfirmLimiter.Fail(key)
 		return ErrInvalidCredentials
 	}
 	return nil
@@ -215,6 +268,8 @@ func (m *Manager) IdleCutoff() int64 { return m.now().Add(-m.idleTTL).Unix() }
 func (m *Manager) GC() {
 	m.ipLimiter.GC()
 	m.userLimiter.GC()
+	m.deviceLimiter.GC()
+	m.reconfirmLimiter.GC()
 }
 
 // EnsureAdmin creates or resets the bootstrap admin account from the
