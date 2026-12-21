@@ -60,7 +60,7 @@ func (m *Manager) Login(ctx context.Context, username, password, ip, ua string) 
 // only after a correct password.
 func (m *Manager) LoginWithCode(ctx context.Context, username, password, code, ip, ua string) (*store.Session, string, *store.User, error) {
 	username = strings.TrimSpace(username)
-	userKey := "u:" + strings.ToLower(username)
+	userKey := limiterKey(username)
 	ipKey := "ip:" + ip
 	if ok, d := m.ipLimiter.Allow(ipKey); !ok {
 		return nil, "", nil, &LockoutError{d}
@@ -171,11 +171,33 @@ func (m *Manager) LogoutOthers(ctx context.Context, userID int64, keep string) e
 	return m.db.DeleteUserSessions(ctx, userID, keep)
 }
 
+// limiterKey is the per-user brute-force key, shared by the login and by
+// every password or code check of a signed-in user, so attempts add up
+// whatever the route.
+func limiterKey(username string) string { return "u:" + strings.ToLower(username) }
+
+// checkPassword verifies the password of a signed-in user (re-confirmation
+// before a sensitive change) under the per-user brute-force limiter: a
+// stolen session cannot be used to guess the password. A success does not
+// clear the counter, so a known password cannot reset the attempts at the
+// second factor checked next.
+func (m *Manager) checkPassword(u *store.User, password string) error {
+	key := limiterKey(u.Username)
+	if ok, d := m.userLimiter.Allow(key); !ok {
+		return &LockoutError{d}
+	}
+	if len(password) > 1024 || !VerifyPassword(u.PasswordHash, password) {
+		m.userLimiter.Fail(key)
+		return ErrInvalidCredentials
+	}
+	return nil
+}
+
 // ChangePassword verifies the current password, stores the new hash and
 // revokes other sessions.
 func (m *Manager) ChangePassword(ctx context.Context, u *store.User, current, next, keepSession string) error {
-	if !VerifyPassword(u.PasswordHash, current) {
-		return ErrInvalidCredentials
+	if err := m.checkPassword(u, current); err != nil {
+		return err
 	}
 	h, err := HashPassword(next)
 	if err != nil {

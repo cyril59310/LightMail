@@ -1422,3 +1422,23 @@ func TestEventStreamEndsWithSession(t *testing.T) {
 	}
 	waitEnded(t, sa, "logout")
 }
+
+func TestPasswordChangeRateLimited(t *testing.T) {
+	e := startE2E(t)
+	c := e.client()
+	c.login("admin", adminPassword)
+	wrong := map[string]string{"current": "not-the-password", "new": "a-new-admin-password"}
+	for i := range 6 {
+		if resp, b := c.do("POST", "/api/v1/auth/password", wrong); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("attempt %d: %d %s", i+1, resp.StatusCode, b)
+		}
+	}
+	resp, b := c.do("POST", "/api/v1/auth/password", map[string]string{"current": adminPassword, "new": "a-new-admin-password"})
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" || !strings.Contains(string(b), "locked") {
+		t.Fatalf("after 6 failures: %d %q %s", resp.StatusCode, resp.Header.Get("Retry-After"), b)
+	}
+	// The session itself stays valid.
+	if resp, _ := c.do("GET", "/api/v1/settings", nil); resp.StatusCode != 200 {
+		t.Fatalf("session after lockout: %d", resp.StatusCode)
+	}
+}

@@ -141,7 +141,7 @@ func (m *Manager) verifySecondFactor(ctx context.Context, userID int64, code str
 // checkSecondFactor wraps verifySecondFactor with the per-user brute-force
 // limiter.
 func (m *Manager) checkSecondFactor(ctx context.Context, u *store.User, code string) error {
-	key := "u:" + strings.ToLower(u.Username)
+	key := limiterKey(u.Username)
 	if ok, d := m.userLimiter.Allow(key); !ok {
 		return &LockoutError{d}
 	}
@@ -174,8 +174,8 @@ func (m *Manager) TOTPSetup(ctx context.Context, u *store.User, password, issuer
 	if u.TOTPEnabled {
 		return "", "", ErrTOTPEnabled
 	}
-	if !VerifyPassword(u.PasswordHash, password) {
-		return "", "", ErrInvalidCredentials
+	if err := m.checkPassword(u, password); err != nil {
+		return "", "", err
 	}
 	secret = NewTOTPSecret()
 	enc, err := m.Keyring.Encrypt(secret, totpContext(u.ID))
@@ -224,8 +224,8 @@ func (m *Manager) TOTPDisable(ctx context.Context, u *store.User, password, code
 	if !u.TOTPEnabled {
 		return ErrTOTPNotEnabled
 	}
-	if !VerifyPassword(u.PasswordHash, password) {
-		return ErrInvalidCredentials
+	if err := m.checkPassword(u, password); err != nil {
+		return err
 	}
 	if err := m.checkSecondFactor(ctx, u, code); err != nil {
 		return err

@@ -147,8 +147,14 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.Auth.ChangePassword(r.Context(), userFrom(r), req.Current, req.New, sessionFrom(r).ID)
+	var le *auth.LockoutError
 	switch {
+	case errors.As(err, &le):
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(le.RetryAfter.Seconds()))))
+		s.Log.Warn("password check locked out", "user_id", userFrom(r).ID, "ip", s.clientIP(r))
+		writeError(w, http.StatusTooManyRequests, "locked", "too many failed attempts, try again later")
 	case errors.Is(err, auth.ErrInvalidCredentials):
+		s.Log.Info("password change: wrong current password", "user_id", userFrom(r).ID, "ip", s.clientIP(r))
 		writeError(w, http.StatusForbidden, "invalid_credentials", "current password is incorrect")
 	case errors.Is(err, auth.ErrWeakPassword):
 		writeError(w, http.StatusBadRequest, "weak_password", err.Error())

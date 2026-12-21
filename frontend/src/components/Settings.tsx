@@ -659,7 +659,7 @@ function Security() {
             setNext('')
             toast(t('set.passwordChanged'), 'success')
           } catch (err) {
-            toast(err instanceof ApiError ? err.message : t('err.network'), 'error')
+            toast(err instanceof ApiError ? (err.status === 429 ? t('login.locked') : err.message) : t('err.network'), 'error')
           }
         }}
       >

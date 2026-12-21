@@ -256,3 +256,51 @@ func TestSessionActive(t *testing.T) {
 		t.Fatal("unknown session must be inactive")
 	}
 }
+
+func TestPasswordChecksAreRateLimited(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t)
+	EnsureAdmin(ctx, db, "admin", "very-secret-pass")
+	m := NewManager(db, time.Hour, 24*time.Hour)
+	kr, err := crypto.NewKeyring(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Keyring = kr
+	u, _ := db.UserByName(ctx, "admin")
+	var le *LockoutError
+
+	// Guesses through the password change and the 2FA set-up add up.
+	for i := range 6 {
+		var err error
+		if i%2 == 0 {
+			err = m.ChangePassword(ctx, u, "wrong-password-x", "another-new-pass", "")
+		} else {
+			_, _, err = m.TOTPSetup(ctx, u, "wrong-password-x", "LightMail")
+		}
+		if err != ErrInvalidCredentials {
+			t.Fatalf("attempt %d: %v", i+1, err)
+		}
+	}
+	if err := m.ChangePassword(ctx, u, "very-secret-pass", "another-new-pass", ""); !errors.As(err, &le) {
+		t.Fatalf("password change after 6 failures: %v, want a lockout", err)
+	}
+	// ...and with the login attempts: the login is locked too.
+	if _, _, _, err := m.Login(ctx, "admin", "very-secret-pass", "1.1.1.1", ""); !errors.As(err, &le) {
+		t.Fatalf("login after 6 failed re-confirmations: %v, want a lockout", err)
+	}
+
+	// A correct password does not clear the counter.
+	m2 := NewManager(db, time.Hour, 24*time.Hour)
+	m2.Keyring = kr
+	for range 5 {
+		m2.TOTPSetup(ctx, u, "wrong-password-x", "LightMail")
+	}
+	if _, _, err := m2.TOTPSetup(ctx, u, "very-secret-pass", "LightMail"); err != nil {
+		t.Fatalf("correct password before the lockout: %v", err)
+	}
+	m2.TOTPSetup(ctx, u, "wrong-password-x", "LightMail")
+	if _, _, err := m2.TOTPSetup(ctx, u, "very-secret-pass", "LightMail"); !errors.As(err, &le) {
+		t.Fatalf("a success must not reset the attempts: %v", err)
+	}
+}
