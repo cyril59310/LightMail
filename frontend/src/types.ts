@@ -242,7 +242,7 @@ export interface Me {
   setupRequired?: boolean
   user?: { id: number; username: string; isAdmin: boolean; totpEnabled?: boolean }
   csrfToken?: string
-  limits?: { maxAttachmentBytes: number; maxMessageBytes: number; undoSendSeconds: number; maxAccounts: number }
+  limits?: { maxAttachmentBytes: number; maxMessageBytes: number; undoSendSeconds: number; maxAccounts: number; uploadQuotaBytes?: number }
   oauth?: Record<string, boolean>
 }
 

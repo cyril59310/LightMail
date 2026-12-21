@@ -42,6 +42,7 @@ type limitsInfo struct {
 	MaxMessageBytes    int64 `json:"maxMessageBytes"`
 	UndoSendSeconds    int   `json:"undoSendSeconds"`
 	MaxAccounts        int   `json:"maxAccounts"`
+	UploadQuotaBytes   int64 `json:"uploadQuotaBytes"` // 0: no limit
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +61,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	resp.Limits = &limitsInfo{
 		MaxAttachmentBytes: s.Cfg.MaxAttachmentBytes, MaxMessageBytes: s.Cfg.MaxUploadBytes,
 		UndoSendSeconds: int(s.Cfg.UndoSendDelay.Seconds()), MaxAccounts: s.Cfg.MaxAccounts,
+		UploadQuotaBytes: s.Cfg.MaxUserUploadBytes,
 	}
 	resp.OAuth = map[string]bool{"google": s.OAuth.Configured("google"), "microsoft": s.OAuth.Configured("microsoft")}
 	writeJSON(w, http.StatusOK, resp)

@@ -72,6 +72,9 @@ type Config struct {
 	CacheMaxBytes      int64
 	CacheTTL           time.Duration
 	MaxAccounts        int
+	// MaxUserUploadBytes caps the attachments a user keeps uploaded at a
+	// time (0 = no limit), so one account cannot fill the disk.
+	MaxUserUploadBytes int64
 
 	BlockPrivateNetworks bool
 	AllowInsecureTLS     bool // development only, refused when PublicURL is https
@@ -186,6 +189,10 @@ func load(getenv func(string) string) (*Config, error) {
 	c.CacheMaxBytes = int64(e.integer("CACHE_MAX_MB", 1024)) << 20
 	c.CacheTTL = e.duration("CACHE_TTL", 30*24*time.Hour)
 	c.MaxAccounts = e.integer("MAX_ACCOUNTS", 20)
+	c.MaxUserUploadBytes = int64(e.integer("MAX_USER_UPLOADS_MB", 500)) << 20
+	if c.MaxUserUploadBytes > 0 && c.MaxUserUploadBytes < c.MaxAttachmentBytes {
+		return nil, fmt.Errorf("%sMAX_USER_UPLOADS_MB must be 0 (no limit) or at least %sMAX_ATTACHMENT_MB", Prefix, Prefix)
+	}
 
 	c.BlockPrivateNetworks = e.boolean("BLOCK_PRIVATE_NETWORKS", false)
 	c.AllowInsecureTLS = e.boolean("DEV_ALLOW_INSECURE_TLS", false)

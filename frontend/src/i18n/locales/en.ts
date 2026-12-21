@@ -191,6 +191,7 @@ const en: Dict = {
   'compose.forgotAttachment': 'The message mentions an attachment but no file is attached. Send anyway?',
   'compose.invalidAddress': 'Invalid address: {addr}',
   'compose.tooLarge': '{name} exceeds the maximum size ({max}).',
+  'compose.uploadQuota': 'Attachment quota reached ({max}): send or delete drafts that contain attachments.',
   'compose.keepAttachments': 'Include original attachments',
   'compose.receipt': 'Request a read receipt',
   'compose.queued': 'Sending message…',

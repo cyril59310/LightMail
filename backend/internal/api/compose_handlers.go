@@ -17,7 +17,49 @@ import (
 	"lightmail/internal/store"
 )
 
+// staleUploadAge is the age after which an upload that no draft references
+// (already sent or abandoned) is freed when its owner reaches the quota.
+const staleUploadAge = time.Hour
+
+func (s *Server) quotaExceeded(w http.ResponseWriter) {
+	writeError(w, http.StatusRequestEntityTooLarge, "upload_quota",
+		"upload quota of "+strconv.FormatInt(s.Cfg.MaxUserUploadBytes>>20, 10)+" MB reached: send or delete drafts with attachments")
+}
+
+// uploadRoom returns how many bytes the user may still upload (the
+// attachment size limit when no quota applies), freeing stale uploads of
+// the user first when the quota is reached.
+func (s *Server) uploadRoom(ctx context.Context, userID int64) (int64, error) {
+	quota := s.Cfg.MaxUserUploadBytes
+	if quota <= 0 {
+		return s.Cfg.MaxAttachmentBytes, nil
+	}
+	used, err := s.DB.UploadUsage(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	if used+s.Cfg.MaxAttachmentBytes > quota {
+		if err := s.DB.PurgeUserUploads(ctx, userID, time.Now().Add(-staleUploadAge).Unix()); err != nil {
+			return 0, err
+		}
+		if used, err = s.DB.UploadUsage(ctx, userID); err != nil {
+			return 0, err
+		}
+	}
+	return min(s.Cfg.MaxAttachmentBytes, quota-used), nil
+}
+
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
+	userID := userFrom(r).ID
+	room, err := s.uploadRoom(r.Context(), userID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if room <= 0 {
+		s.quotaExceeded(w)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, s.Cfg.MaxAttachmentBytes+1<<20)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -44,8 +86,12 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		} else {
 			ct = mt
 		}
-		sha, size, err := s.Blobs.Put(part, s.Cfg.MaxAttachmentBytes)
+		sha, size, err := s.Blobs.Put(part, room)
 		part.Close()
+		if errors.Is(err, blobs.ErrTooLarge) && room < s.Cfg.MaxAttachmentBytes {
+			s.quotaExceeded(w)
+			return
+		}
 		if errors.Is(err, blobs.ErrTooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "attachment exceeds the maximum size of "+strconv.FormatInt(s.Cfg.MaxAttachmentBytes>>20, 10)+" MB")
 			return
@@ -60,8 +106,13 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = s.DB.TouchBlob(r.Context(), sha, size)
-		up := &store.Upload{ID: crypto.RandomToken(16), UserID: userFrom(r).ID, Filename: name, ContentType: ct, Size: size, BlobSHA256: sha}
-		if err := s.DB.CreateUpload(r.Context(), up); err != nil {
+		up := &store.Upload{ID: crypto.RandomToken(16), UserID: userID, Filename: name, ContentType: ct, Size: size, BlobSHA256: sha}
+		// Checked again atomically: concurrent uploads share the same room.
+		// A refused file stays an unreferenced blob, evicted by the cleanup.
+		if err := s.DB.CreateUploadWithinQuota(r.Context(), up, s.Cfg.MaxUserUploadBytes); errors.Is(err, store.ErrQuotaExceeded) {
+			s.quotaExceeded(w)
+			return
+		} else if err != nil {
 			s.fail(w, r, err)
 			return
 		}

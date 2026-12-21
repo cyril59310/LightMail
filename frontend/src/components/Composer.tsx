@@ -247,7 +247,11 @@ export function Composer({ req, onClose }: { req: ComposeRequest; onClose: () =>
         setSt((s) => (s ? { ...s, uploads: [...s.uploads, up] } : s))
         setSaveState('dirty')
       } catch (e) {
-        toast(e instanceof ApiError ? e.message : t('err.network'), 'error')
+        if (e instanceof ApiError && e.code === 'upload_quota' && limits?.uploadQuotaBytes) {
+          toast(t('compose.uploadQuota', { max: formatSize(limits.uploadQuotaBytes) }), 'error')
+        } else {
+          toast(e instanceof ApiError ? e.message : t('err.network'), 'error')
+        }
       } finally {
         setUploading((u) => u.filter((n) => n !== f.name))
       }

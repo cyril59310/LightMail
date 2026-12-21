@@ -198,6 +198,7 @@ const fr = {
   'compose.forgotAttachment': 'Le message mentionne une pièce jointe mais aucun fichier n’est joint. Envoyer quand même ?',
   'compose.invalidAddress': 'Adresse invalide : {addr}',
   'compose.tooLarge': '{name} dépasse la taille maximale ({max}).',
+  'compose.uploadQuota': 'Quota de pièces jointes atteint ({max}) : envoyez ou supprimez des brouillons qui en contiennent.',
   'compose.keepAttachments': 'Inclure les pièces jointes d’origine',
   'compose.receipt': 'Demander un accusé de lecture',
   'compose.queued': 'Message en cours d’envoi…',

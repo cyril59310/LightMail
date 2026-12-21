@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -348,5 +349,57 @@ func TestAccountFromName(t *testing.T) {
 		if got := a.FromName(); got != c.want {
 			t.Errorf("FromName(%q, %q) = %q, want %q", c.sender, c.display, got, c.want)
 		}
+	}
+}
+
+func TestUploadQuota(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	u, a, _ := seedAccount(t, db)
+	other, err := db.CreateUser(ctx, "bob", "hash", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := func(user int64, id string, size int64) error {
+		return db.CreateUploadWithinQuota(ctx, &Upload{ID: id, UserID: user, Filename: id, ContentType: "text/plain", Size: size, BlobSHA256: strings.Repeat("a", 64)}, 100)
+	}
+	if err := up(u.ID, "u1", 60); err != nil {
+		t.Fatal(err)
+	}
+	if err := up(u.ID, "u2", 40); err != nil {
+		t.Fatalf("exactly at quota must be accepted: %v", err)
+	}
+	if err := up(u.ID, "u3", 1); !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("over quota: got %v", err)
+	}
+	// The quota is per user.
+	if err := up(other.ID, "b1", 100); err != nil {
+		t.Fatalf("other user: %v", err)
+	}
+	if n, _ := db.UploadUsage(ctx, u.ID); n != 100 {
+		t.Fatalf("usage = %d, want 100", n)
+	}
+
+	// Stale uploads are freed unless a draft still uses them.
+	if _, err := db.W.ExecContext(ctx, `UPDATE uploads SET created_at=created_at-7200`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveDraft(ctx, &Draft{UserID: u.ID, AccountID: a.ID, Mode: "new", To: []Address{}, Cc: []Address{}, Bcc: []Address{}, Uploads: []string{"u1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PurgeUserUploads(ctx, u.ID, now()-3600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.UploadForUser(ctx, u.ID, "u1"); err != nil {
+		t.Fatalf("upload used by a draft was purged: %v", err)
+	}
+	if _, err := db.UploadForUser(ctx, u.ID, "u2"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("stale upload kept: %v", err)
+	}
+	if _, err := db.UploadForUser(ctx, other.ID, "b1"); err != nil {
+		t.Fatalf("another user's upload was purged: %v", err)
+	}
+	if err := up(u.ID, "u4", 40); err != nil {
+		t.Fatalf("after purge: %v", err)
 	}
 }

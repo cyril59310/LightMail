@@ -1310,3 +1310,33 @@ func TestLabelOnServerWithoutKeywords(t *testing.T) {
 		t.Fatalf("still labelled: %v", items)
 	}
 }
+
+func TestUploadQuotaOverHTTP(t *testing.T) {
+	e := startE2E(t)
+	e.app.Cfg.MaxUserUploadBytes = 2 << 20 // two attachments of the 1 MB maximum
+	c := e.client()
+	c.login("admin", adminPassword)
+	file := bytes.Repeat([]byte("x"), 1<<20)
+
+	first := c.upload("a.bin", file)
+	c.upload("b.bin", file)
+	resp := c.uploadRaw("c.bin", []byte("one byte too many"))
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(b), "upload_quota") {
+		t.Fatalf("over quota: %d %s", resp.StatusCode, b)
+	}
+
+	// Deleting an upload frees its room.
+	if resp, b := c.do("DELETE", "/api/v1/uploads/"+first["id"].(string), nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete upload: %d %s", resp.StatusCode, b)
+	}
+	c.upload("c.bin", []byte("fits again"))
+
+	// Stale uploads no draft uses are freed when the quota is reached.
+	if _, err := e.app.DB.W.Exec(`UPDATE uploads SET created_at=created_at-7200`); err != nil {
+		t.Fatal(err)
+	}
+	c.upload("d.bin", file)
+	c.upload("e.bin", file)
+}

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 )
 
 // ---- OAuth states -------------------------------------------------------
@@ -191,6 +192,43 @@ type Upload struct {
 func (db *DB) CreateUpload(ctx context.Context, u *Upload) error {
 	u.CreatedAt = now()
 	_, err := db.W.ExecContext(ctx, `INSERT INTO uploads(id,user_id,filename,content_type,size,blob_sha256,created_at) VALUES(?,?,?,?,?,?,?)`, u.ID, u.UserID, u.Filename, u.ContentType, u.Size, u.BlobSHA256, u.CreatedAt)
+	return err
+}
+
+// ErrQuotaExceeded reports that an upload would exceed the user's quota.
+var ErrQuotaExceeded = errors.New("upload quota exceeded")
+
+// CreateUploadWithinQuota inserts u only if the user's uploads, u included,
+// stay within quota bytes (quota <= 0: no limit). The check and the insert
+// are a single statement, so concurrent uploads cannot overshoot the quota.
+func (db *DB) CreateUploadWithinQuota(ctx context.Context, u *Upload, quota int64) error {
+	if quota <= 0 {
+		return db.CreateUpload(ctx, u)
+	}
+	u.CreatedAt = now()
+	res, err := db.W.ExecContext(ctx, `INSERT INTO uploads(id,user_id,filename,content_type,size,blob_sha256,created_at)
+		SELECT ?,?,?,?,?,?,? WHERE (SELECT COALESCE(SUM(size),0) FROM uploads WHERE user_id=?) + ? <= ?`,
+		u.ID, u.UserID, u.Filename, u.ContentType, u.Size, u.BlobSHA256, u.CreatedAt, u.UserID, u.Size, quota)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrQuotaExceeded
+	}
+	return nil
+}
+
+// UploadUsage returns the total size of the user's uploads.
+func (db *DB) UploadUsage(ctx context.Context, userID int64) (int64, error) {
+	var n int64
+	err := db.W.QueryRowContext(ctx, `SELECT COALESCE(SUM(size),0) FROM uploads WHERE user_id=?`, userID).Scan(&n)
+	return n, err
+}
+
+// PurgeUserUploads removes the user's uploads older than cutoff that no
+// draft references (already sent or abandoned).
+func (db *DB) PurgeUserUploads(ctx context.Context, userID, cutoff int64) error {
+	_, err := db.W.ExecContext(ctx, `DELETE FROM uploads WHERE user_id=? AND created_at<? AND NOT EXISTS (SELECT 1 FROM drafts d, json_each(d.uploads_json) j WHERE d.user_id=uploads.user_id AND j.value=uploads.id)`, userID, cutoff)
 	return err
 }
 

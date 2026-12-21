@@ -135,3 +135,4 @@ docker compose exec lightmail lightmail user reset-2fa alice           # désact
 | `LIGHTMAIL_IMAP_MAX_CONNS_PER_ACCOUNT` | `2` | Connexions IMAP de travail par compte (+1 pour IDLE) |
 | `LIGHTMAIL_SYNC_MAX_MESSAGES_PER_FOLDER` | `0` (tout) | Limite d'en-têtes conservés par dossier |
 | `LIGHTMAIL_CACHE_MAX_MB` / `LIGHTMAIL_CACHE_TTL` | `1024` / `720h` | Cache des pièces jointes et des corps de messages |
+| `LIGHTMAIL_MAX_USER_UPLOADS_MB` | `500` | Quota de pièces jointes téléversées par utilisateur (brouillons en cours), `0` = illimité. Une fois le quota atteint, les téléversements de plus d'une heure qu'aucun brouillon n'utilise sont libérés ; sinon l'envoi d'un fichier est refusé (`413 upload_quota`). Doit être au moins égal à `LIGHTMAIL_MAX_ATTACHMENT_MB` |
