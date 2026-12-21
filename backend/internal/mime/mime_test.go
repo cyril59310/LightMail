@@ -249,10 +249,28 @@ func TestReplyHelpers(t *testing.T) {
 	}
 }
 
-func TestStripStyles(t *testing.T) {
-	out := SanitizeHTML(`<style>body{display:none}</style><p>kept</p>`, SanitizeOptions{StripStyles: true}).HTML
+func TestEditorFragment(t *testing.T) {
+	out := SanitizeHTML(`<style>body{display:none}</style><p>kept</p>`, SanitizeOptions{ForEditor: true}).HTML
 	if strings.Contains(out, "display:none") || strings.Contains(out, "<style") || !strings.Contains(out, "<p>kept</p>") {
 		t.Fatalf("got %q", out)
+	}
+
+	// A message quoted in a reply must not lay a fake screen over the app.
+	overlay := `<div style="position:fixed;top:0;left:0;z-index:99999;width:100%;height:100%;transform:scale(2);display:block;color:red">Session expirée</div>`
+	out = SanitizeHTML(overlay, SanitizeOptions{ForEditor: true}).HTML
+	for _, bad := range []string{"position", "z-index", "top:", "left:", "transform", "display"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("%s kept: %q", bad, out)
+		}
+	}
+	if !strings.Contains(out, "color: red") && !strings.Contains(out, "color:red") {
+		t.Fatalf("formatting lost: %q", out)
+	}
+
+	// The reader (sandboxed frame) keeps the email as it was designed.
+	out = SanitizeHTML(`<style>p{color:red}</style><div style="position:relative">x</div>`, SanitizeOptions{}).HTML
+	if !strings.Contains(out, "<style") || !strings.Contains(out, "position:relative") {
+		t.Fatalf("reader rendering changed: %q", out)
 	}
 }
 

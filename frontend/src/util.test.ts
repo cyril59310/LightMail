@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Endpoint, Folder } from './types'
-import { accountLayout, escapeHTML, fromZonedInput, hasServerPreset, isEmail, isSubfolder, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, schedulePresets, serverPresets, toZonedInput } from './util'
+import { accountLayout, blockedEditorStyle, escapeHTML, fromZonedInput, hasServerPreset, isEmail, isSubfolder, mentionsAttachment, moveAccount, orderedAccounts, parseAddresses, previewKind, schedulePresets, serverPresets, toZonedInput } from './util'
 
 describe('server presets', () => {
   const imap: Endpoint = { host: 'imap.x.fr', port: 993, security: 'tls' }
@@ -160,5 +160,18 @@ describe('subfolders', () => {
     expect(isSubfolder(folder('Pro'), folder('Pro'))).toBe(false)
     expect(isSubfolder(folder('Pro/Clients', { accountId: 2 }), folder('Pro'))).toBe(false)
     expect(isSubfolder(folder('INBOX/Sent', { role: 'sent' }), folder('INBOX', { role: 'inbox' }))).toBe(false)
+  })
+})
+
+describe('blockedEditorStyle', () => {
+  it('drops properties that move content out of the editor', () => {
+    for (const p of ['position', 'z-index', 'inset', 'inset-block', 'top', 'left', 'transform', 'translate', 'display', 'visibility', 'opacity', 'Position ']) {
+      expect(blockedEditorStyle(p)).toBe(true)
+    }
+  })
+  it('keeps formatting', () => {
+    for (const p of ['color', 'background-color', 'font-size', 'text-align', 'margin-left', 'padding', 'border', 'width']) {
+      expect(blockedEditorStyle(p)).toBe(false)
+    }
   })
 })

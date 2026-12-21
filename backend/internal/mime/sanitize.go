@@ -13,36 +13,68 @@ import (
 
 // The policy is built once; bluemonday policies are safe for concurrent use
 // once configured.
-var policy = buildPolicy()
+var (
+	policy       = buildPolicy(false)
+	editorPolicy = buildPolicy(true)
+)
 
-func buildPolicy() *bluemonday.Policy {
+// editorStyles are the only CSS properties kept in fragments inserted into
+// the composer, which runs in the application's own page (not in the
+// sandboxed frame of the reader): formatting only. Positioning, stacking,
+// transforms and display are left out, so a received message quoted in a
+// reply cannot lay a fake screen over the interface.
+var editorStyles = []string{
+	"color", "background-color",
+	"font", "font-family", "font-size", "font-style", "font-weight", "font-variant",
+	"line-height", "letter-spacing", "word-spacing", "white-space", "word-break", "overflow-wrap",
+	"text-align", "text-indent", "text-transform", "text-decoration", "text-decoration-line", "text-decoration-color", "text-decoration-style",
+	"vertical-align", "direction",
+	"margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+	"padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+	"border", "border-top", "border-right", "border-bottom", "border-left",
+	"border-color", "border-style", "border-width", "border-radius", "border-collapse", "border-spacing",
+	"width", "height", "max-width", "min-width", "min-height",
+	"list-style-type", "table-layout",
+}
+
+func buildPolicy(editor bool) *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	// Presentational attributes used by real-world HTML emails.
 	p.AllowAttrs("style", "class", "align", "valign", "width", "height", "bgcolor", "color", "border",
 		"cellpadding", "cellspacing", "dir", "lang", "title").Globally()
 	p.AllowAttrs("face", "size", "color").OnElements("font")
 	p.AllowElements("font", "center", "span", "div", "u", "s", "strike", "small", "big", "hr", "wbr")
-	// <style> blocks are kept: CSS cannot execute script in modern browsers
-	// and remote loads (url(), @import) are blocked by the CSP of the body
-	// endpoint unless the user allowed remote content.
-	p.AllowUnsafe(true)
-	p.AllowElements("style")
-	p.AllowAttrs("media", "type").OnElements("style")
+	skip := []string{"script", "title", "head", "noscript", "template", "object", "embed", "applet", "iframe", "frameset", "frame", "svg", "math", "xml"}
+	if editor {
+		// No <style> block (it would apply to the whole page), and style
+		// attributes reduced to formatting properties.
+		p.AllowStyles(editorStyles...).Globally()
+		skip = append(skip, "style")
+	} else {
+		// <style> blocks are kept: CSS cannot execute script in modern
+		// browsers and remote loads (url(), @import) are blocked by the CSP
+		// of the body endpoint unless the user allowed remote content.
+		p.AllowUnsafe(true)
+		p.AllowElements("style")
+		p.AllowAttrs("media", "type").OnElements("style")
+	}
 	p.AllowURLSchemes("http", "https", "mailto", "tel", "cid")
 	p.AllowDataURIImages()
 	p.RequireNoReferrerOnLinks(true)
 	p.RequireNoFollowOnLinks(false)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	p.AllowRelativeURLs(false)
-	p.SkipElementsContent("script", "title", "head", "noscript", "template", "object", "embed", "applet", "iframe", "frameset", "frame", "svg", "math", "xml")
+	p.SkipElementsContent(skip...)
 	return p
 }
 
 // SanitizeOptions controls rendering of an HTML body.
 type SanitizeOptions struct {
 	AllowRemote bool
-	// StripStyles drops <style> blocks (fragments inserted in the composer).
-	StripStyles bool
+	// ForEditor prepares a fragment inserted in the composer (quote, draft,
+	// signature): no <style> block, and style attributes limited to
+	// formatting properties (see editorStyles).
+	ForEditor bool
 	// CIDURL maps a Content-ID to a local URL serving the inline part.
 	CIDURL func(cid string) (string, bool)
 }
@@ -61,7 +93,11 @@ var rasterDataURI = regexp.MustCompile(`(?i)^data:image/(png|jpe?g|gif|webp|bmp)
 // SanitizeHTML removes active content from untrusted HTML and rewrites image
 // sources. Remote images are dropped unless AllowRemote is set.
 func SanitizeHTML(src string, opts SanitizeOptions) SanitizeResult {
-	clean := policy.Sanitize(src)
+	pol := policy
+	if opts.ForEditor {
+		pol = editorPolicy
+	}
+	clean := pol.Sanitize(src)
 	var out bytes.Buffer
 	out.Grow(len(clean))
 	res := SanitizeResult{}
@@ -77,7 +113,7 @@ func SanitizeHTML(src string, opts SanitizeOptions) SanitizeResult {
 			tok := z.Token()
 			if tok.Data == "style" {
 				inStyle = tt == xhtml.StartTagToken
-				if opts.StripStyles {
+				if opts.ForEditor {
 					continue
 				}
 			}
@@ -109,14 +145,14 @@ func SanitizeHTML(src string, opts SanitizeOptions) SanitizeResult {
 		case xhtml.EndTagToken:
 			if name, _ := z.TagName(); string(name) == "style" {
 				inStyle = false
-				if opts.StripStyles {
+				if opts.ForEditor {
 					continue
 				}
 			}
 			out.Write(z.Raw())
 		case xhtml.TextToken:
 			raw := z.Raw()
-			if inStyle && opts.StripStyles {
+			if inStyle && opts.ForEditor {
 				continue
 			}
 			if inStyle && !opts.AllowRemote && (cssURL.Match(raw) || cssImport.Match(raw)) {

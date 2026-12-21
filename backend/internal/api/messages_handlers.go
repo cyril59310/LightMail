@@ -306,7 +306,7 @@ func (s *Server) getMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("quote") == "1" && body.HTML != "" {
 		// Sanitised fragment without <style> blocks, for quoting in replies.
-		resp["quoteHtml"] = lmime.SanitizeHTML(body.HTML, lmime.SanitizeOptions{StripStyles: true}).HTML
+		resp["quoteHtml"] = lmime.SanitizeHTML(body.HTML, lmime.SanitizeOptions{ForEditor: true}).HTML
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

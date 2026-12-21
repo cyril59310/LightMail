@@ -219,7 +219,7 @@ func (in *accountInput) apply(a *store.Account) {
 		a.TLSCAPEM = strings.TrimSpace(*in.TLSCAPEM)
 	}
 	if in.SignatureHTML != nil {
-		a.SignatureHTML = mime.SanitizeHTML(*in.SignatureHTML, mime.SanitizeOptions{AllowRemote: true}).HTML
+		a.SignatureHTML = mime.SanitizeHTML(*in.SignatureHTML, mime.SanitizeOptions{AllowRemote: true, ForEditor: true}).HTML
 	}
 	if in.SyncEnabled != nil {
 		a.SyncEnabled = *in.SyncEnabled

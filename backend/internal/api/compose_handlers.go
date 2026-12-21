@@ -290,7 +290,7 @@ func (s *Server) draftFromMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	html := body.HTML
 	if html != "" {
-		html = lmime.SanitizeHTML(html, lmime.SanitizeOptions{}).HTML
+		html = lmime.SanitizeHTML(html, lmime.SanitizeOptions{ForEditor: true}).HTML
 	}
 	d := &store.Draft{UserID: userFrom(r).ID, AccountID: m.AccountID, Mode: "new", To: m.To, Cc: m.Cc, Bcc: m.Bcc,
 		Subject: m.Subject, BodyHTML: html, BodyText: body.Text, IsHTML: html != "", Uploads: []string{}}

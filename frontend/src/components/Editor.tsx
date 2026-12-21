@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { api, qs } from '../api'
 import { t, type Key } from '../i18n'
 import type { Address } from '../types'
-import { formatAddress, parseAddresses } from '../util'
+import { cleanFragment, formatAddress, parseAddresses } from '../util'
 import { ContactPicker } from './Contacts'
 import { Icon } from './Icons'
 
@@ -34,7 +34,9 @@ export function RichEditor({ initialHTML, onChange, autoFocus, onFiles }: { init
 
   useEffect(() => {
     if (ref.current) {
-      ref.current.innerHTML = initialHTML
+      // Drafts and quotes come from received mail: clean them again here,
+      // the editor runs in the application's own page.
+      ref.current.innerHTML = cleanFragment(initialHTML)
       if (autoFocus) {
         ref.current.focus()
         const sel = window.getSelection()

@@ -1515,6 +1515,11 @@ input[type='checkbox'] {
   outline: none;
   min-height: 120px;
   word-break: break-word;
+  /* Content from received mail stays inside the editing area: positioned
+     elements are clipped to it and cannot cover the interface. */
+  position: relative;
+  contain: paint;
+  isolation: isolate;
 }
 .editor-area blockquote,
 .lm-quote blockquote {

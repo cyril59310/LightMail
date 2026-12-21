@@ -243,13 +243,29 @@ export function htmlToText(html: string): string {
   return (doc.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-/** Strips elements that must never be inserted in the composer. */
+// CSS properties that could take a fragment out of the editor area (a fake
+// screen laid over the interface). The server already keeps only formatting
+// properties; this is the browser-side safety net.
+const positioningStyle = /^(position|z-index|inset(-.*)?|top|right|bottom|left|transform(-.*)?|translate|rotate|scale|display|visibility|float|clip(-path)?|mask(-.*)?|filter|backdrop-filter|opacity|content|cursor|pointer-events)$/i
+
+export function blockedEditorStyle(property: string): boolean {
+  return positioningStyle.test(property.trim())
+}
+
+/** Strips elements, handlers and positioning styles that must never be inserted in the composer. */
 export function cleanFragment(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   doc.querySelectorAll('style,script,link,meta,iframe,object,embed,form,base').forEach((el) => el.remove())
   doc.querySelectorAll('*').forEach((el) => {
     for (const attr of Array.from(el.attributes)) {
       if (attr.name.startsWith('on')) el.removeAttribute(attr.name)
+    }
+    const style = (el as HTMLElement).style
+    if (style) {
+      for (const prop of Array.from(style)) {
+        if (blockedEditorStyle(prop)) style.removeProperty(prop)
+      }
+      if (!style.length) el.removeAttribute('style')
     }
   })
   return doc.body.innerHTML
