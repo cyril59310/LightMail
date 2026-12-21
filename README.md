@@ -31,6 +31,8 @@ sudo chown 65532:65532 secrets/master_key && sudo chmod 600 secrets/master_key  
 docker compose up -d
 # HTTPS automatique avec le Caddy fourni :
 LIGHTMAIL_DOMAIN=mail.example.com docker compose --profile caddy up -d
+# ou un Cloudflare Tunnel, sans port à ouvrir (LIGHTMAIL_TUNNEL_TOKEN dans .env, voir docs/INSTALL.md) :
+docker compose --profile cloudflared up -d
 ```
 
 Ouvrez `https://mail.example.com`, connectez-vous avec `admin` / `LIGHTMAIL_ADMIN_PASSWORD`, puis **Ajouter un compte**.

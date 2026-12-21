@@ -16,6 +16,8 @@ Si vous avez figé la version (`LIGHTMAIL_VERSION=…` dans `.env`), changez-la 
 
 **Réseaux privés (`LIGHTMAIL_BLOCK_PRIVATE_NETWORKS`)** : la valeur par défaut est désormais `admins` (seuls les comptes des administrateurs joignent le réseau local, Proton Mail Bridge ou `127.0.0.1`). Les anciens `.env` copiés de `.env.example` contiennent `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=false`, qui laisse cet accès à **tous** les utilisateurs : remplacez-la par `admins` si l'instance a plusieurs utilisateurs.
 
+**Port publié (`LIGHTMAIL_BIND_ADDRESS`)** : le `docker-compose.yml` publie désormais le port 8080 sur `127.0.0.1` seulement. Les anciennes versions le publiaient sur toutes les interfaces, donc en HTTP clair sur le réseau, malgré le pare-feu de l'hôte. Reprenez le `docker-compose.yml` de la release. Un reverse proxy sur le même hôte (nginx, Caddy fourni) n'est pas concerné. S'il tourne sur une autre machine, ajoutez `LIGHTMAIL_BIND_ADDRESS=0.0.0.0` dans `.env` et limitez l'accès au port à ce proxy.
+
 Installation construite depuis les sources : remplacez l'étape 2 par `git pull && docker compose -f docker-compose.yml -f docker-compose.build.yml build`, et l'étape 3 par `make up-local`.
 
 Au démarrage, les migrations de schéma (`backend/migrations/NNNN_*.sql`) sont appliquées dans l'ordre, chacune dans sa propre transaction. Une migration en échec annule ses modifications et empêche le démarrage : la base reste dans son état antérieur.

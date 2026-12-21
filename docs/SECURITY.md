@@ -75,7 +75,7 @@ docker compose up -d
 
 ## Recommandations d'exploitation
 
-- Exposer LightMail uniquement derrière HTTPS (le port 8080 est lié à `127.0.0.1`).
+- Exposer LightMail uniquement derrière HTTPS (le compose publie le port 8080 sur `127.0.0.1` seulement ; `LIGHTMAIL_BIND_ADDRESS=0.0.0.0` l’expose au réseau en contournant le pare-feu de l’hôte, à réserver à un proxy distant avec filtrage du port).
 - Garder `LIGHTMAIL_BLOCK_PRIVATE_NETWORKS=admins` (par défaut) ; passer à `true` si aucun serveur mail local (Bridge, LAN) n'est nécessaire, et n'utiliser `false` que si tous les utilisateurs sont de confiance.
 - Mettre à jour l'image régulièrement ([UPGRADE.md](UPGRADE.md)).
 - Ne jamais commiter `.env` ni `secrets/` (déjà dans `.gitignore`).

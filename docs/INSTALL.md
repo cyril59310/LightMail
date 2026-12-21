@@ -63,7 +63,7 @@ docker compose ps        # STATUS doit passer à "healthy"
 docker compose logs -f lightmail
 ```
 
-Le service écoute uniquement sur `127.0.0.1:8080` : il n'est pas exposé directement sur Internet.
+Le port est publié uniquement sur `127.0.0.1:8080` (`LIGHTMAIL_BIND_ADDRESS`) : il n'est pas exposé directement sur Internet. Ne passez à `0.0.0.0` que si le reverse proxy tourne sur une autre machine, et filtrez alors le port : Docker publie ses ports **en contournant le pare-feu de l'hôte** (ufw, firewalld), qui ne protège donc pas un port publié sur toutes les interfaces.
 
 ### Données dans un dossier de l'hôte (au lieu du volume)
 
@@ -87,7 +87,28 @@ LIGHTMAIL_DOMAIN=mail.example.com docker compose --profile caddy up -d
 
 Caddy obtient et renouvelle automatiquement le certificat Let's Encrypt (ports 80 et 443 ouverts requis).
 
-### Option B : reverse proxy existant
+### Option B : Cloudflare Tunnel
+
+Le tunnel est une connexion **sortante** vers Cloudflare : aucun port à ouvrir sur la box ou le pare-feu, et l'adresse IP du serveur reste cachée. Cloudflare fournit le certificat HTTPS.
+
+1. Dans le tableau de bord Cloudflare, *Zero Trust › Networks › Tunnels › Create a tunnel* (type *Cloudflared*). Copiez le jeton affiché dans `.env` :
+   ```bash
+   LIGHTMAIL_TUNNEL_TOKEN=eyJh...
+   ```
+2. Dans l'onglet *Public Hostname* du tunnel, ajoutez `mail.example.com` avec le service **`HTTP`** et l'URL **`lightmail:8080`**. C'est le nom du service Docker : dans le conteneur cloudflared, `localhost` désigne cloudflared lui-même.
+3. Démarrez :
+   ```bash
+   docker compose --profile cloudflared up -d
+   docker compose logs cloudflared    # "Registered tunnel connection" ×4
+   ```
+
+`LIGHTMAIL_PUBLIC_URL` doit valoir `https://mail.example.com`. Le port 8080 publié sur `127.0.0.1` ne sert plus qu'à l'administration locale (`curl` de santé). Vous pouvez retirer la section `ports` du service `lightmail` : LightMail n'est alors joignable que par le tunnel.
+
+Si cloudflared est déjà installé **sur l'hôte** (paquet, service systemd) plutôt qu'en conteneur, n'activez pas le profil et indiquez `http://localhost:8080` comme service.
+
+L'adresse IP des visiteurs (journaux, limitation des tentatives de connexion) est transmise par cloudflared dans `X-Forwarded-For`, depuis une adresse du réseau Docker ou de la boucle locale, que `LIGHTMAIL_TRUSTED_PROXIES` accepte par défaut. Le jeton du tunnel donne le contrôle de `mail.example.com` : ne le versionnez pas, et régénérez-le (*Refresh token*) s'il a fuité.
+
+### Option C : reverse proxy existant
 
 Exemples fournis : [nginx](../deployments/nginx.conf), [Traefik](../deployments/traefik-labels.yml), [Caddyfile](../deployments/Caddyfile). Points importants :
 

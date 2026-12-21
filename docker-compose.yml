@@ -11,9 +11,11 @@
 # Update: docker compose pull && docker compose up -d
 # Build from the sources instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
-# The app listens on 127.0.0.1:8080 only: put an HTTPS reverse proxy in
+# The app is published on 127.0.0.1:8080 only (LIGHTMAIL_BIND_ADDRESS): put an HTTPS reverse proxy in
 # front of it (see deployments/), or enable the bundled Caddy service:
 #   LIGHTMAIL_DOMAIN=mail.example.com docker compose --profile caddy up -d
+# or a Cloudflare Tunnel (no port to open, LIGHTMAIL_TUNNEL_TOKEN in .env):
+#   docker compose --profile cloudflared up -d
 
 name: lightmail
 
@@ -31,7 +33,11 @@ services:
     secrets:
       - lightmail_master_key
     ports:
-      - "${LIGHTMAIL_HOST_PORT:-8080}:8080"
+      # Loopback only: Docker publishes ports past the host firewall (ufw,
+      # firewalld), so binding every interface would expose plain HTTP.
+      # LIGHTMAIL_BIND_ADDRESS=0.0.0.0 only if a proxy on another machine
+      # must reach it, and then filter the port.
+      - "${LIGHTMAIL_BIND_ADDRESS:-127.0.0.1}:${LIGHTMAIL_HOST_PORT:-8080}:8080"
     volumes:
       - lightmail-data:/data
       # Or a host directory, which must belong to the container user (uid 65532):
@@ -74,6 +80,28 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt:
       - no-new-privileges:true
+
+  # Optional Cloudflare Tunnel: outbound connection to Cloudflare, no port to
+  # open. In the Cloudflare dashboard, point the public hostname to
+  # http://lightmail:8080 (the service name, not localhost). See docs/INSTALL.md.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["cloudflared"]
+    restart: unless-stopped
+    depends_on: [lightmail]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${LIGHTMAIL_TUNNEL_TOKEN:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 
 secrets:
   lightmail_master_key:
