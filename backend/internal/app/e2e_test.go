@@ -1340,3 +1340,85 @@ func TestUploadQuotaOverHTTP(t *testing.T) {
 	c.upload("d.bin", file)
 	c.upload("e.bin", file)
 }
+
+// openStream opens the event stream of c and returns a channel closed when
+// the server ends it.
+func (c *client) openStream() <-chan struct{} {
+	c.e.t.Helper()
+	req, _ := http.NewRequest("GET", c.e.srv.URL+"/api/v1/events", nil)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		c.e.t.Fatal(err)
+	}
+	if resp.StatusCode != 200 {
+		c.e.t.Fatalf("event stream: %d", resp.StatusCode)
+	}
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+	}()
+	c.e.t.Cleanup(func() { resp.Body.Close() })
+	return ended
+}
+
+func waitEnded(t *testing.T, ended <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("%s: event stream still open", what)
+	}
+}
+
+func stillOpen(t *testing.T, ended <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ended:
+		t.Fatalf("%s: event stream ended", what)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestEventStreamEndsWithSession(t *testing.T) {
+	e := startE2E(t)
+	a, b := e.client(), e.client()
+	a.login("admin", adminPassword)
+	b.login("admin", adminPassword)
+
+	// Revoking b's session from a ends b's stream only.
+	sa, sb := a.openStream(), b.openStream()
+	_, body := b.do("GET", "/api/v1/auth/sessions", nil)
+	var target string
+	for _, s := range decode[struct {
+		Items []struct {
+			ID      string
+			Current bool
+		}
+	}](t, body).Items {
+		if s.Current {
+			target = s.ID
+		}
+	}
+	if resp, _ := a.do("DELETE", "/api/v1/auth/sessions/"+target, nil); resp.StatusCode != 204 {
+		t.Fatalf("revoke: %d", resp.StatusCode)
+	}
+	waitEnded(t, sb, "revoked session")
+	stillOpen(t, sa, "revoking another session")
+
+	// A password change ends the streams of the other sessions.
+	b.login("admin", adminPassword)
+	sb = b.openStream()
+	if resp, body := a.do("POST", "/api/v1/auth/password", map[string]string{"current": adminPassword, "new": "a-new-admin-password"}); resp.StatusCode != 204 {
+		t.Fatalf("change password: %d %s", resp.StatusCode, body)
+	}
+	waitEnded(t, sb, "password change")
+	stillOpen(t, sa, "password change, current session")
+
+	// Logging out ends the session's own stream.
+	if resp, _ := a.do("POST", "/api/v1/auth/logout", nil); resp.StatusCode != 204 {
+		t.Fatalf("logout: %d", resp.StatusCode)
+	}
+	waitEnded(t, sa, "logout")
+}

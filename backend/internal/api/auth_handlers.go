@@ -110,6 +110,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// Session fixation: any previous session cookie is replaced.
 	if old := sessionFrom(r); old != nil {
 		_ = s.Auth.Logout(r.Context(), old.ID)
+		s.Hub.DisconnectSession(userFrom(r).ID, old.ID)
 	}
 	s.setSessionCookie(w, token, int(time.Until(time.Unix(sess.ExpiresAt, 0)).Seconds()))
 	s.Log.Info("login", "user_id", u.ID, "ip", s.clientIP(r))
@@ -119,6 +120,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if sess := sessionFrom(r); sess != nil {
 		_ = s.Auth.Logout(r.Context(), sess.ID)
+		s.Hub.DisconnectSession(userFrom(r).ID, sess.ID)
 	}
 	s.setSessionCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
@@ -131,6 +133,7 @@ func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.Auth.Logout(r.Context(), sess.ID)
+	s.Hub.Disconnect(u.ID, "")
 	s.setSessionCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -152,6 +155,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.fail(w, r, err)
 	default:
+		s.Hub.Disconnect(userFrom(r).ID, sessionFrom(r).ID) // other sessions were revoked
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -196,6 +200,7 @@ func (s *Server) revokeSession(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		s.Hub.DisconnectSession(u.ID, x.ID)
 		s.Log.Info("session revoked", "user_id", u.ID, "ip", s.clientIP(r))
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -259,6 +264,7 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 		s.totpFail(w, r, err)
 		return
 	}
+	s.Hub.Disconnect(u.ID, sessionFrom(r).ID) // other sessions were revoked
 	s.Log.Info("two-factor authentication enabled", "user_id", u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }

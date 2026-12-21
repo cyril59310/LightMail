@@ -153,6 +153,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.Hub.Disconnect(id, "")
 	s.Log.Info("user deleted", "user_id", id, "accounts", len(accounts), "by", userFrom(r).ID)
 	w.WriteHeader(http.StatusNoContent)
 }

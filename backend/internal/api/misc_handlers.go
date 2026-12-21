@@ -135,7 +135,8 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no") // nginx: do not buffer
 	w.WriteHeader(http.StatusOK)
-	ch, cancel := s.Hub.Subscribe(userFrom(r).ID)
+	sess := sessionFrom(r)
+	ch, done, cancel := s.Hub.SubscribeSession(userFrom(r).ID, sess.ID)
 	defer cancel()
 	fmt.Fprint(w, "retry: 5000\n: connected\n\n")
 	_ = rc.Flush()
@@ -145,7 +146,14 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-done: // session revoked here, or too many streams
+			return
 		case <-ping.C:
+			// Revocations made elsewhere (command line, expiry) end the
+			// stream at the next ping; the client then gets a 401.
+			if !s.Auth.SessionActive(r.Context(), sess.ID) {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return
 			}

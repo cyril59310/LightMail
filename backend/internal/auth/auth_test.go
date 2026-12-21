@@ -220,3 +220,39 @@ func TestTOTPLogin(t *testing.T) {
 		t.Fatalf("login after disabling: %v", err)
 	}
 }
+
+func TestSessionActive(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t)
+	if _, err := EnsureAdmin(ctx, db, "admin", "very-secret-pass"); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(db, time.Hour, 24*time.Hour)
+	cur := time.Now()
+	m.now = func() time.Time { return cur }
+	s, _, _, err := m.Login(ctx, "admin", "very-secret-pass", "1.2.3.4", "ua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.SessionActive(ctx, s.ID) {
+		t.Fatal("fresh session must be active")
+	}
+	// The check must not slide the idle window.
+	cur = cur.Add(50 * time.Minute)
+	m.SessionActive(ctx, s.ID)
+	cur = cur.Add(20 * time.Minute)
+	if m.SessionActive(ctx, s.ID) {
+		t.Fatal("idle session must be inactive")
+	}
+	cur = time.Now()
+	s2, _, _, _ := m.Login(ctx, "admin", "very-secret-pass", "1.2.3.4", "ua")
+	if err := m.Logout(ctx, s2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m.SessionActive(ctx, s2.ID) {
+		t.Fatal("revoked session must be inactive")
+	}
+	if m.SessionActive(ctx, "unknown") {
+		t.Fatal("unknown session must be inactive")
+	}
+}

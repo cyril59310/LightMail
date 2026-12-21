@@ -150,6 +150,18 @@ func (m *Manager) Validate(ctx context.Context, token string) (*store.Session, *
 	return s, u, nil
 }
 
+// SessionActive reports whether a session still exists and has not expired,
+// without sliding its idle window: long-lived connections (event stream)
+// re-check it, so a revoked session stops receiving data.
+func (m *Manager) SessionActive(ctx context.Context, sessionID string) bool {
+	s, err := m.db.SessionByID(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	t := m.now().Unix()
+	return t < s.ExpiresAt && t-s.LastSeenAt <= int64(m.idleTTL.Seconds())
+}
+
 func (m *Manager) Logout(ctx context.Context, sessionID string) error {
 	return m.db.DeleteSession(ctx, sessionID)
 }

@@ -30,26 +30,88 @@ type Event struct {
 	Data any    `json:"data,omitempty"`
 }
 
-type Hub struct {
-	mu   sync.Mutex
-	subs map[int64]map[chan Event]struct{}
+// MaxStreamsPerUser bounds the open event streams of one user: a new
+// stream beyond it closes the oldest one (a forgotten tab), so a user can
+// always connect but cannot pile up connections.
+const MaxStreamsPerUser = 16
+
+type subscriber struct {
+	ch      chan Event
+	session string
+	done    chan struct{}
+	once    sync.Once
 }
 
-func NewHub() *Hub { return &Hub{subs: map[int64]map[chan Event]struct{}{}} }
+func (s *subscriber) disconnect() { s.once.Do(func() { close(s.done) }) }
+
+type Hub struct {
+	mu   sync.Mutex
+	subs map[int64][]*subscriber // oldest first
+}
+
+func NewHub() *Hub { return &Hub{subs: map[int64][]*subscriber{}} }
 
 // Subscribe returns a channel receiving the user's events.
 func (h *Hub) Subscribe(userID int64) (<-chan Event, func()) {
-	ch := make(chan Event, 64)
+	ch, _, cancel := h.SubscribeSession(userID, "")
+	return ch, cancel
+}
+
+// SubscribeSession is Subscribe for a stream opened by a browser session.
+// The done channel is closed when the stream must end: its session was
+// revoked (Disconnect) or the user opened too many streams.
+func (h *Hub) SubscribeSession(userID int64, session string) (ch <-chan Event, done <-chan struct{}, cancel func()) {
+	s := &subscriber{ch: make(chan Event, 64), session: session, done: make(chan struct{})}
 	h.mu.Lock()
-	if h.subs[userID] == nil {
-		h.subs[userID] = map[chan Event]struct{}{}
+	list := h.subs[userID]
+	for len(list) >= MaxStreamsPerUser {
+		list[0].disconnect()
+		list = list[1:]
 	}
-	h.subs[userID][ch] = struct{}{}
+	h.subs[userID] = append(list, s)
 	h.mu.Unlock()
-	return ch, func() {
+	return s.ch, s.done, func() {
 		h.mu.Lock()
-		delete(h.subs[userID], ch)
+		h.remove(userID, s)
 		h.mu.Unlock()
+	}
+}
+
+func (h *Hub) remove(userID int64, s *subscriber) {
+	list := h.subs[userID]
+	for i, x := range list {
+		if x == s {
+			list = append(list[:i:i], list[i+1:]...)
+			break
+		}
+	}
+	if len(list) == 0 {
+		delete(h.subs, userID)
+	} else {
+		h.subs[userID] = list
+	}
+}
+
+// Disconnect ends the user's streams, except those of the session keep
+// ("" ends them all). Called when sessions are revoked.
+func (h *Hub) Disconnect(userID int64, keep string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, s := range h.subs[userID] {
+		if keep == "" || s.session != keep {
+			s.disconnect()
+		}
+	}
+}
+
+// DisconnectSession ends the streams of one session.
+func (h *Hub) DisconnectSession(userID int64, session string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, s := range h.subs[userID] {
+		if s.session == session {
+			s.disconnect()
+		}
 	}
 }
 
@@ -58,9 +120,9 @@ func (h *Hub) Subscribe(userID int64) (<-chan Event, func()) {
 func (h *Hub) Publish(userID int64, ev Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for ch := range h.subs[userID] {
+	for _, s := range h.subs[userID] {
 		select {
-		case ch <- ev:
+		case s.ch <- ev:
 		default:
 		}
 	}
