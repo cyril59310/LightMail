@@ -146,7 +146,7 @@ func serve() error {
 		a.Stop()
 		return err
 	}
-	log.Info("LightMail started", "version", api.Version, "listen", cfg.ListenAddr, "public_url", cfg.PublicURL.String(), "data_dir", cfg.DataDir, "key_id", a.KR.PrimaryID())
+	log.Info("LightMail started", "version", api.Version, "listen", cfg.ListenAddr, "public_url", cfg.PublicURL.String(), "data_dir", cfg.DataDir, "key_id", a.KR.PrimaryID(), "trusted_proxies", fmt.Sprint(cfg.TrustedProxies))
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	select {

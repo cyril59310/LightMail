@@ -168,7 +168,11 @@ func load(getenv func(string) string) (*Config, error) {
 	c.CookieSecure = e.boolean("COOKIE_SECURE", u.Scheme == "https")
 	c.SessionIdleTTL = e.duration("SESSION_IDLE_TTL", 7*24*time.Hour)
 	c.SessionAbsoluteTTL = e.duration("SESSION_ABSOLUTE_TTL", 30*24*time.Hour)
-	for _, p := range splitList(e.str("TRUSTED_PROXIES", "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7")) {
+	for _, p := range splitList(e.str("TRUSTED_PROXIES", "auto")) {
+		if strings.EqualFold(p, "auto") {
+			c.TrustedProxies = append(c.TrustedProxies, autoTrustedProxies()...)
+			continue
+		}
 		pfx, err := netip.ParsePrefix(p)
 		if err != nil {
 			return nil, fmt.Errorf("%sTRUSTED_PROXIES: invalid CIDR %q", Prefix, p)

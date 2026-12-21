@@ -112,7 +112,7 @@ L'adresse IP des visiteurs (journaux, limitation des tentatives de connexion) es
 
 Exemples fournis : [nginx](../deployments/nginx.conf), [Traefik](../deployments/traefik-labels.yml), [Caddyfile](../deployments/Caddyfile). Points importants :
 
-- Transmettre `Host` et `X-Forwarded-For`. LightMail ne fait confiance à `X-Forwarded-For` que pour les adresses de `LIGHTMAIL_TRUSTED_PROXIES` (réseaux privés par défaut).
+- Transmettre `Host` et `X-Forwarded-For` (ajouté à la liste existante, comme `$proxy_add_x_forwarded_for` de nginx). `X-Real-IP` n'est pas lu. LightMail ne fait confiance à `X-Forwarded-For` que pour les adresses de `LIGHTMAIL_TRUSTED_PROXIES`. Par défaut (`auto`), ce sont la boucle locale et les réseaux privés auxquels le conteneur est directement relié : réseau Docker du Caddy fourni ou de cloudflared, et passerelle par laquelle un proxy installé sur l'hôte atteint le port publié. Un proxy sur **une autre machine** doit être ajouté par son adresse : `LIGHTMAIL_TRUSTED_PROXIES=auto,192.168.1.10/32`. Ne déclarez pas tout un réseau local : chaque machine de ce réseau pourrait choisir l'adresse IP vue par LightMail et contourner les limites de tentatives de connexion. La liste retenue figure dans le journal de démarrage (`trusted_proxies`). Si toutes les connexions apparaissent avec l'adresse du proxy, c'est qu'il manque à cette liste.
 - **Désactiver le buffering** sur `/api/v1/events` (Server-Sent Events), sinon les mises à jour temps réel arrivent en retard.
 - Autoriser des corps de requête d'au moins 40 Mo (pièces jointes).
 - Ne pas réécrire les en-têtes `Content-Security-Policy` posés par LightMail.

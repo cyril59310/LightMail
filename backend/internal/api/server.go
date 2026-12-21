@@ -360,34 +360,61 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 }
 
 // clientIP returns the client address, trusting X-Forwarded-For only from
-// configured reverse proxies.
+// configured reverse proxies (TRUSTED_PROXIES).
+//
+// The X-Forwarded-For list is read from the right: each trusted proxy
+// appends the address it received the request from, so the first entry that
+// is not a trusted proxy is the client. Entries further left were written by
+// the client itself and are ignored. X-Real-IP is never read: proxies that
+// do not set it (Caddy, cloudflared) pass the client's own value through.
 func (s *Server) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
 	addr, err := netip.ParseAddr(host)
-	if err != nil || !s.trusted(addr) {
+	if err != nil {
 		return host
 	}
-	xff := r.Header.Get("X-Forwarded-For")
-	parts := strings.Split(xff, ",")
+	addr = addr.Unmap()
+	if !s.trusted(addr) {
+		return addr.String()
+	}
+	last := addr
+	// Several X-Forwarded-For headers are one list, in order (RFC 9110).
+	parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(parts) - 1; i >= 0; i-- {
 		p := strings.TrimSpace(parts[i])
-		a, err := netip.ParseAddr(p)
+		if p == "" {
+			continue
+		}
+		a, err := parseForwarded(p)
 		if err != nil {
-			break
+			// Garbage: what lies left of it cannot be trusted either. The
+			// last address a trusted proxy vouched for is the best answer.
+			return last.String()
 		}
 		if !s.trusted(a) {
 			return a.String()
 		}
+		last = a
 	}
-	if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
-		if a, err := netip.ParseAddr(xr); err == nil {
-			return a.String()
-		}
+	// Only trusted proxies: the leftmost one is the client (a proxy talking
+	// to itself, a health check).
+	return last.String()
+}
+
+// parseForwarded parses one X-Forwarded-For entry: an address, possibly with
+// a port ("1.2.3.4:5678", "[2001:db8::1]:443").
+func parseForwarded(p string) (netip.Addr, error) {
+	if a, err := netip.ParseAddr(p); err == nil {
+		return a.Unmap(), nil
 	}
-	return host
+	ap, err := netip.ParseAddrPort(p)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	return ap.Addr().Unmap(), nil
 }
 
 func (s *Server) trusted(a netip.Addr) bool {

@@ -18,6 +18,8 @@ Si vous avez figé la version (`LIGHTMAIL_VERSION=…` dans `.env`), changez-la 
 
 **Port publié (`LIGHTMAIL_BIND_ADDRESS`)** : le `docker-compose.yml` publie désormais le port 8080 sur `127.0.0.1` seulement. Les anciennes versions le publiaient sur toutes les interfaces, donc en HTTP clair sur le réseau, malgré le pare-feu de l'hôte. Reprenez le `docker-compose.yml` de la release. Un reverse proxy sur le même hôte (nginx, Caddy fourni) n'est pas concerné. S'il tourne sur une autre machine, ajoutez `LIGHTMAIL_BIND_ADDRESS=0.0.0.0` dans `.env` et limitez l'accès au port à ce proxy.
 
+**Proxys de confiance (`LIGHTMAIL_TRUSTED_PROXIES`)** : la valeur par défaut est désormais `auto` (boucle locale et réseaux privés directement reliés au conteneur). Les anciens `.env` contiennent `LIGHTMAIL_TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7`, qui laisse toute machine d'un réseau privé falsifier son adresse : remplacez-la par `auto`. Ajoutez l'adresse de votre proxy s'il tourne sur une autre machine (`auto,192.168.1.10/32`). `X-Real-IP` n'est plus lu : un proxy qui ne transmettait que cet en-tête doit envoyer `X-Forwarded-For`.
+
 Installation construite depuis les sources : remplacez l'étape 2 par `git pull && docker compose -f docker-compose.yml -f docker-compose.build.yml build`, et l'étape 3 par `make up-local`.
 
 Au démarrage, les migrations de schéma (`backend/migrations/NNNN_*.sql`) sont appliquées dans l'ordre, chacune dans sa propre transaction. Une migration en échec annule ses modifications et empêche le démarrage : la base reste dans son état antérieur.
