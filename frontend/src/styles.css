@@ -1679,6 +1679,16 @@ legend {
   text-align: left;
   font-weight: 500;
 }
+.ip-blur {
+  filter: blur(5px);
+  transition: filter 0.15s ease;
+  cursor: default;
+}
+.ip-blur:hover,
+.ip-blur:focus {
+  filter: none;
+  outline: none;
+}
 .provider-label {
   display: flex;
   flex-direction: column;

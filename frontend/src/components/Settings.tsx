@@ -685,7 +685,7 @@ function Security() {
           {sessions.map((s) => (
             <li key={s.id} className="row between gap">
               <div>
-                <strong>{s.current ? t('set.currentSession') : s.ip}</strong> <span className="muted small">{s.userAgent.slice(0, 90)}</span>
+                <strong>{s.current ? t('set.currentSession') : <span className="ip-blur" tabIndex={0}>{s.ip}</span>}</strong> <span className="muted small">{s.userAgent.slice(0, 90)}</span>
                 <span className="muted small block">{relativeTime(s.lastSeenAt)}</span>
               </div>
               {!s.current && (
