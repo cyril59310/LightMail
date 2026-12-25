@@ -153,8 +153,10 @@ export function AccountWizard() {
           {list.map((p) => (
             <button key={p.id} className="provider-tile" onClick={() => choose(p)}>
               <span className={'provider-logo p-' + p.id} aria-hidden="true">{p.id === 'custom' ? '@' : p.name[0]}</span>
-              <span>{p.id === 'custom' ? t('wiz.other') : p.name}</span>
-              {p.authMethods.includes('oauth2') && <span className="tag">OAuth2</span>}
+              <span className="provider-label">
+                <span>{p.id === 'custom' ? t('wiz.other') : p.name}</span>
+                {p.authMethods.includes('oauth2') && <span className="tag">OAuth2</span>}
+              </span>
             </button>
           ))}
         </div>
