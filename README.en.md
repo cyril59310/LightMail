@@ -2,7 +2,10 @@
 
 [Français](README.md) · **English**
 
-<img width="1920" height="914" alt="LightMail interface" src="https://github.com/user-attachments/assets/cc9f6d52-307b-455c-8291-037004e84394" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lightmail-dark.png">
+  <img alt="LightMail interface: unified inbox, accounts grouped by category, colour labels and a message being read" src="docs/images/lightmail-light.png">
+</picture>
 
 A **lightweight, multi-account, self-hosted** webmail client: one Go binary with the React interface built in, an SQLite database, a ~34 MB Docker image and ~25 MB of memory at rest.
 
