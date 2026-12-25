@@ -1,104 +1,100 @@
 # OAuth2 : Google et Microsoft
 
-LightMail utilise le flux **Authorization Code avec PKCE (S256)**. L'utilisateur s'authentifie sur la page officielle du fournisseur : LightMail ne voit jamais son mot de passe. Il reçoit un jeton d'accès (≈ 1 h) et un jeton de renouvellement, chiffrés au repos, utilisés en **XOAUTH2** pour IMAP et SMTP.
+**Français** · [English](en/OAUTH.md)
 
-Vous devez créer **votre propre application OAuth** chez chaque fournisseur : aucun identifiant n'est fourni avec LightMail, et aucun ne doit être commité.
+Connecter Gmail et Outlook / Microsoft 365 sans donner son mot de passe à LightMail.
 
-URI de redirection à déclarer (exactement, en remplaçant le domaine) :
+## Principe
+
+- Flux **Authorization Code avec PKCE (S256)** : l'utilisateur se connecte sur la page officielle du fournisseur.
+- LightMail reçoit un jeton d'accès (≈ 1 h) et un jeton de renouvellement, chiffrés au repos, utilisés en **XOAUTH2** pour IMAP et SMTP.
+- Vous créez **votre propre application OAuth** chez chaque fournisseur : aucun identifiant n'est fourni, et aucun ne doit être commité.
+
+URI de redirection à déclarer, à l'identique (dérivées de `LIGHTMAIL_PUBLIC_URL`, jamais de l'en-tête `Host`) :
 
 | Fournisseur | URI de redirection |
 |---|---|
 | Google | `https://mail.example.com/api/v1/oauth/google/callback` |
 | Microsoft | `https://mail.example.com/api/v1/oauth/microsoft/callback` |
 
-Elles sont dérivées de `LIGHTMAIL_PUBLIC_URL`, jamais de l'en-tête `Host` de la requête.
+## Pages légales
 
-## Page d'accueil, politique de confidentialité et conditions d'utilisation
-
-Google (écran de consentement, vérification de l'application) et Microsoft (vérification de l'éditeur, propriétés de l'inscription) demandent l'URL d'une page d'accueil, d'une politique de confidentialité et de conditions d'utilisation. LightMail les sert lui-même, publiquement (sans connexion, sans JavaScript), en français et en anglais :
+Google et Microsoft demandent l'URL d'une page d'accueil, d'une politique de confidentialité et de conditions d'utilisation. LightMail les sert lui-même, publiquement, en français et en anglais :
 
 | Page | URL à déclarer |
 |---|---|
-| Page d'accueil de l'application | `https://mail.example.com/about` |
+| Page d'accueil | `https://mail.example.com/about` |
 | Politique de confidentialité | `https://mail.example.com/privacy` |
 | Conditions d'utilisation | `https://mail.example.com/terms` |
 
-La langue suit `Accept-Language` (anglais par défaut, ce que voient les équipes de vérification) ; `?lang=fr` ou `?lang=en` la force. La politique contient la déclaration d'**utilisation limitée** (*Limited Use*) exigée par Google pour le scope `https://mail.google.com/`, la liste des scopes demandés et leur usage, la conservation, la suppression et les droits RGPD.
+- La langue suit le navigateur (anglais par défaut, ce que voient les équipes de vérification) ; `?lang=fr` ou `?lang=en` la force.
+- La politique contient la déclaration *Limited Use* exigée par Google pour le scope `https://mail.google.com/`, les scopes demandés, la conservation des données et les droits RGPD.
+- Déclarez le domaine de `LIGHTMAIL_PUBLIC_URL` (ou son parent) comme **domaine autorisé** chez Google, et vérifiez-le dans la Search Console.
 
-Renseignez l'exploitant de l'instance avant de soumettre l'application, sinon les pages affichent « l'administrateur de cette instance » sans moyen de contact :
+Renseignez l'exploitant avant de soumettre l'application, sinon les pages affichent « l'administrateur de cette instance » sans contact :
 
 ```ini
-LIGHTMAIL_LEGAL_OPERATOR=Prénom Nom        # ou le nom de votre organisation
+LIGHTMAIL_LEGAL_OPERATOR=Prénom Nom        # ou votre organisation
 LIGHTMAIL_LEGAL_CONTACT=privacy@example.com
 LIGHTMAIL_LEGAL_JURISDICTION=France
 ```
 
-Les pages sont servies sur le domaine de `LIGHTMAIL_PUBLIC_URL` : déclarez ce domaine (ou son domaine parent) comme **domaine autorisé** chez Google et vérifiez-le dans la Search Console. Si vous modifiez le texte des modèles (`backend/internal/legal/templates/`), mettez aussi à jour la date `legal.Updated`.
+Si vous modifiez les modèles (`backend/internal/legal/templates/`), mettez aussi à jour la date `legal.Updated`.
 
 ---
 
 ## Google (Gmail, Google Workspace)
 
-### 1. Créer le projet et l'écran de consentement
+### 1. Projet et écran de consentement
 
-1. Ouvrez la [Google Cloud Console](https://console.cloudLite.google.com/) et créez un projet (par exemple `lightmail`).
-2. **Google Auth Platform** (anciennement « Écran de consentement OAuth ») :
-   - *Type d'utilisateur* : **Interne** si vous avez Google Workspace et ne connectez que des comptes de votre organisation (pas de vérification Google nécessaire). Sinon **Externe**.
-   - Nom de l'application, e-mail d'assistance, domaine autorisé (`example.com`).
-3. **Accès aux données / Scopes** : ajoutez
-   - `https://mail.google.com/` (seul scope qui donne accès à IMAP/SMTP ; Google le classe « restreint »),
-   - `openid` et `.../auth/userinfo.email` (identifier l'adresse du compte).
-4. **Audience** : en mode *Test*, ajoutez vos adresses Gmail comme utilisateurs de test.
+1. Dans la [Google Cloud Console](https://console.cloud.google.com/), créez un projet.
+2. **Google Auth Platform** :
+   - *Type d'utilisateur* : **Interne** si vous n'utilisez que des comptes de votre organisation Workspace (pas de vérification Google). Sinon **Externe**.
+   - Nom de l'application, e-mail d'assistance, domaine autorisé.
+3. **Accès aux données** : ajoutez les scopes `https://mail.google.com/` (le seul qui ouvre IMAP/SMTP, classé « restreint »), `openid` et `.../auth/userinfo.email`.
+4. **Audience** : en mode *Test*, ajoutez vos adresses comme utilisateurs de test.
 
-### 2. Créer l'identifiant client
+### 2. Identifiant client
 
-**Identifiants → Créer des identifiants → ID client OAuth** :
-- Type : **Application Web**
-- URI de redirection autorisés : `https://mail.example.com/api/v1/oauth/google/callback`. Pour un test local, `http://localhost:8080/api/v1/oauth/google/callback` est accepté par Google.
-
-Copiez l'ID et le secret dans `.env` :
+*Identifiants › Créer des identifiants › ID client OAuth*, type **Application Web**, avec l'URI de redirection ci-dessus. En local, `http://localhost:8080/api/v1/oauth/google/callback` est accepté.
 
 ```ini
 LIGHTMAIL_GOOGLE_CLIENT_ID=123456789-xxxx.apps.googleusercontent.com
 LIGHTMAIL_GOOGLE_CLIENT_SECRET=GOCSPX-...
-# ou, de préférence : LIGHTMAIL_GOOGLE_CLIENT_SECRET_FILE=/run/secrets/google_client_secret
+# ou : LIGHTMAIL_GOOGLE_CLIENT_SECRET_FILE=/run/secrets/google_client_secret
 ```
 
-Puis `docker compose up -d` pour appliquer la configuration.
+Puis `docker compose up -d`.
 
-### 3. Points d'attention (contraintes Google)
+### 3. À savoir
 
-- **Mode Test** (application *Externe* non publiée) : Google fait expirer les jetons de renouvellement **au bout de 7 jours**. Il faut alors reconnecter le compte (bouton *Reconnecter*). Pour un usage durable, passez l'application en production ou utilisez le type *Interne* (Workspace).
-- **Application en production non vérifiée** : `https://mail.google.com/` est un scope restreint. Tant que l'application n'est pas vérifiée, Google affiche un écran d'avertissement (« Google n'a pas validé cette application » → *Paramètres avancés* → *Accéder*) et limite le nombre d'utilisateurs. Pour un usage personnel ou familial, c'est acceptable. Une diffusion publique exige la vérification Google, qui inclut une évaluation de sécurité pour les scopes restreints.
-- **Google Workspace** : l'administrateur peut bloquer les applications tierces (*Console d'administration → Sécurité → Accès et contrôle des données → Commandes des API → Contrôle des accès des applications*). Déclarez alors l'ID client comme application de confiance. Vérifiez aussi que l'accès IMAP n'est pas désactivé pour l'organisation.
-- **Révocation** : *Révoquer l'autorisation* (Paramètres → Comptes) appelle l'endpoint de révocation de Google puis supprime les jetons locaux. L'utilisateur peut aussi révoquer l'accès depuis <https://myaccount.google.com/permissions>.
-- **Sans OAuth2** : Gmail accepte aussi un *mot de passe d'application* (validation en deux étapes requise), via le bouton « Utiliser plutôt un mot de passe d'application ».
+- **Mode Test** : les jetons de renouvellement expirent **au bout de 7 jours**, il faut alors cliquer sur *Reconnecter*. Pour un usage durable, publiez l'application ou passez en type *Interne*.
+- **Application publiée mais non vérifiée** : Google affiche un avertissement (*Paramètres avancés › Accéder*) et limite le nombre d'utilisateurs. Acceptable pour un usage personnel ou familial ; une diffusion publique exige la vérification Google, avec une évaluation de sécurité.
+- **Google Workspace** : l'administrateur peut bloquer les applications tierces (*Sécurité › Accès et contrôle des données › Commandes des API*). Déclarez alors l'ID client comme application de confiance, et vérifiez qu'IMAP est autorisé.
+- **Révocation** : *Révoquer l'autorisation* (*Paramètres › Comptes*) révoque le jeton chez Google puis l'efface. Accès aussi retirable sur <https://myaccount.google.com/permissions>.
+- **Sans OAuth2** : un mot de passe d'application fonctionne aussi (bouton « Utiliser plutôt un mot de passe d'application »).
 
 ---
 
-## Microsoft (Outlook.com, Hotmail, Live, Microsoft 365, Exchange Online)
+## Microsoft (Outlook.com, Hotmail, Live, Microsoft 365)
 
-### 1. Enregistrer l'application
+### 1. Inscrire l'application
 
-1. [Centre d'administration Microsoft Entra](https://entra.microsoft.com/) → **Applications → Inscriptions d'applications → Nouvelle inscription**.
+1. [Centre d'administration Microsoft Entra](https://entra.microsoft.com/) › *Applications › Inscriptions d'applications › Nouvelle inscription*.
 2. *Types de comptes pris en charge* :
-   - comptes personnels **et** professionnels : *Comptes dans un annuaire organisationnel et comptes Microsoft personnels* → `LIGHTMAIL_MICROSOFT_TENANT=common` ;
-   - uniquement votre organisation : *Locataire unique* → `LIGHTMAIL_MICROSOFT_TENANT=<ID du locataire>`.
-3. *URI de redirection* : plateforme **Web**, `https://mail.example.com/api/v1/oauth/microsoft/callback`.
+   - comptes personnels **et** professionnels → `LIGHTMAIL_MICROSOFT_TENANT=common` ;
+   - votre organisation seulement (*Locataire unique*) → `LIGHTMAIL_MICROSOFT_TENANT=<ID du locataire>`.
+3. *URI de redirection* : plateforme **Web**, avec l'URI ci-dessus.
 
 ### 2. Secret client
 
-**Certificats et secrets → Nouveau secret client**. Copiez la **Valeur** (pas l'« ID du secret »). Les secrets expirent (24 mois maximum) : notez la date et renouvelez-le à temps, sinon les renouvellements de jetons échouent et les comptes passent en « Reconnexion nécessaire ».
+*Certificats et secrets › Nouveau secret client*. Copiez la **Valeur**, pas l'« ID du secret ».
+
+Le secret expire (24 mois maximum) : notez la date et renouvelez-le à temps, sinon les comptes passent en « Reconnexion nécessaire ».
 
 ### 3. Permissions
 
-**Autorisations d'API → Ajouter une autorisation → Microsoft Graph → Autorisations déléguées** :
-
-- `IMAP.AccessAsUser.All`
-- `SMTP.Send`
-- `offline_access`, `openid`, `email`, `profile`
-
-Selon la politique du locataire, un administrateur doit **accorder le consentement administrateur**.
+*Autorisations d'API › Microsoft Graph › Autorisations déléguées* : `IMAP.AccessAsUser.All`, `SMTP.Send`, `offline_access`, `openid`, `email`, `profile`. Selon le locataire, un administrateur doit **accorder le consentement**.
 
 ```ini
 LIGHTMAIL_MICROSOFT_CLIENT_ID=00000000-0000-0000-0000-000000000000
@@ -106,18 +102,18 @@ LIGHTMAIL_MICROSOFT_CLIENT_SECRET=...
 LIGHTMAIL_MICROSOFT_TENANT=common
 ```
 
-LightMail demande les scopes `https://outlook.office.com/IMAP.AccessAsUser.All` et `https://outlook.office.com/SMTP.Send` (audience Exchange Online), comme l'exige Microsoft pour IMAP/SMTP.
+LightMail demande les scopes `https://outlook.office.com/IMAP.AccessAsUser.All` et `https://outlook.office.com/SMTP.Send`, comme l'exige Microsoft pour IMAP/SMTP.
 
-### 4. Points d'attention (politiques Microsoft 365)
+### 4. À savoir
 
-Tous les comptes Microsoft n'autorisent pas IMAP ou SMTP AUTH. LightMail ne le suppose pas : il teste IMAP **et** SMTP juste après l'autorisation et affiche l'erreur exacte.
+LightMail teste IMAP **et** SMTP juste après l'autorisation, et affiche l'erreur exacte.
 
-- **IMAP désactivé** sur la boîte : l'administrateur peut l'activer (`Set-CASMailbox -Identity user@domaine -ImapEnabled $true`). Si IMAP est refusé, le compte n'est pas créé et l'erreur est affichée.
-- **SMTP AUTH désactivé** (cas fréquent, désactivé par défaut sur de nombreux locataires) : `Set-CASMailbox -Identity user@domaine -SmtpClientAuthenticationDisabled $false`, ou réglage au niveau de l'organisation. Le compte est alors créé pour la réception, avec un avertissement sur l'envoi.
-- **Accès conditionnel / MFA** : géré par la page de connexion Microsoft. Certaines politiques (appareil géré, emplacement) peuvent bloquer l'application, et l'erreur renvoyée par Microsoft est affichée.
-- **Comptes personnels** (outlook.com, hotmail, live) : l'envoi passe par `smtp-mail.outlook.com:587`, choisi automatiquement d'après le locataire indiqué dans le jeton d'identité. Les comptes professionnels utilisent `smtp.office365.com:587`.
-- **Révocation** : Microsoft n'offre pas d'endpoint de révocation d'un jeton de renouvellement pour ce type d'application. *Révoquer l'autorisation* supprime les jetons locaux. L'utilisateur retire l'accès depuis <https://account.live.com/consent/Manage> (personnel) ou <https://myapps.microsoft.com> (professionnel).
-- Microsoft fait tourner les jetons de renouvellement : LightMail enregistre chaque nouveau jeton reçu.
+- **IMAP désactivé** : le compte n'est pas créé. Activation par l'administrateur : `Set-CASMailbox -Identity user@domaine -ImapEnabled $true`.
+- **SMTP AUTH désactivé** (fréquent) : le compte est créé pour la réception, avec un avertissement. Activation : `Set-CASMailbox -Identity user@domaine -SmtpClientAuthenticationDisabled $false`.
+- **Accès conditionnel / MFA** : géré par la page de connexion Microsoft. Si une politique bloque l'application, l'erreur de Microsoft est affichée.
+- **Comptes personnels** : l'envoi passe par `smtp-mail.outlook.com:587`, les comptes professionnels par `smtp.office365.com:587` (choix automatique selon le jeton).
+- **Révocation** : Microsoft n'offre pas de révocation pour ce type d'application, LightMail efface les jetons locaux. L'accès se retire sur <https://account.live.com/consent/Manage> (personnel) ou <https://myapps.microsoft.com> (professionnel).
+- Microsoft fait tourner les jetons de renouvellement : chaque nouveau jeton est enregistré.
 
 ---
 
@@ -125,15 +121,15 @@ Tous les comptes Microsoft n'autorisent pas IMAP ou SMTP AUTH. LightMail ne le s
 
 | Événement | Comportement |
 |---|---|
-| Jeton d'accès expiré (ou à moins de 2 min de l'expiration) | Renouvellement automatique. Un seul renouvellement à la fois par compte, même avec des requêtes concurrentes. |
-| Jeton refusé par IMAP/SMTP alors qu'il semblait valide | Invalidation, un renouvellement, une seule nouvelle tentative |
-| `invalid_grant` (jeton révoqué, mot de passe changé, 7 jours en mode Test…) | Jetons effacés, compte en « Reconnexion nécessaire », notification. Les synchronisations automatiques s'arrêtent. |
-| Bouton *Reconnecter* | Nouveau flux OAuth avec `login_hint`. LightMail vérifie que la boîte reconnectée est bien la même (sinon erreur `account_mismatch`). |
-| Suppression du compte | Révocation (Google) puis effacement des jetons |
+| Jeton d'accès expiré, ou à moins de 2 min de l'expiration | Renouvellement automatique, un seul à la fois par compte |
+| Jeton refusé par IMAP/SMTP | Un renouvellement, puis une seule nouvelle tentative |
+| `invalid_grant` (révocation, changement de mot de passe, 7 jours en mode Test…) | Jetons effacés, compte en « Reconnexion nécessaire », notification, synchronisation arrêtée |
+| *Reconnecter* | Nouveau flux avec `login_hint`. La boîte doit être la même, sinon erreur `account_mismatch` |
+| Suppression du compte | Révocation (Google), puis effacement des jetons |
 
 ## Sécurité du flux
 
-- `state` aléatoire de 256 bits, **à usage unique**, valable 10 minutes, stocké haché et lié à la session du navigateur qui a lancé le flux (protection contre la CSRF de connexion).
-- PKCE S256 : le `code_verifier` est stocké chiffré côté serveur, jamais exposé au navigateur.
-- Le jeton d'identité est reçu directement de l'endpoint du fournisseur via une connexion TLS vérifiée. `iss`, `aud`, `exp`, `email_verified` (Google) et `tid` (Microsoft) sont contrôlés.
-- Les codes, jetons et secrets n'apparaissent jamais dans les journaux. Le résultat du callback est transmis à l'interface dans le fragment d'URL (`#`), qui n'est pas envoyé au serveur.
+- `state` aléatoire de 256 bits, **à usage unique**, valable 10 min, stocké haché et lié à la session qui a lancé le flux (contre la CSRF de connexion).
+- Le `code_verifier` PKCE est chiffré côté serveur, jamais exposé au navigateur.
+- Le jeton d'identité vient directement du fournisseur, en TLS vérifié. `iss`, `aud`, `exp`, `email_verified` (Google) et `tid` (Microsoft) sont contrôlés.
+- Codes, jetons et secrets n'apparaissent jamais dans les journaux. Le résultat est transmis à l'interface dans le fragment d'URL (`#`), qui n'est pas envoyé au serveur.

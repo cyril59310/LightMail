@@ -1,6 +1,8 @@
 # API REST
 
-La spécification complète est au format **OpenAPI 3.1** :
+**Français** · [English](en/API.md)
+
+L'interface de LightMail repose entièrement sur cette API : tout ce qu'elle fait est scriptable. La spécification complète est au format **OpenAPI 3.1** :
 
 - fichier source : [`backend/internal/api/openapi.yaml`](../backend/internal/api/openapi.yaml)
 - servie par l'application : `GET /api/v1/openapi.yaml`
@@ -41,9 +43,19 @@ curl -s -b ck.txt -X POST -H 'Content-Type: application/json' -H "Origin: https:
 | Rédaction | `POST /uploads`, `DELETE /uploads/{id}`, `GET/POST /drafts`, `GET/PUT/DELETE /drafts/{id}`, `POST /messages/send` (`sendAt` : envoi programmé, `400 invalid_send_at`), `GET /contacts` (autocomplétion : contacts enregistrés d'abord, marqués `saved`) |
 | Réponse automatique (par compte) | `GET/PUT /accounts/{id}/auto-reply` (`{"enabled", "startAt", "endAt", "subject", "bodyHtml", "contactsOnly", "allow", "deny"}` ; motifs `*`/`?`, sans `@` = domaine ; `400 invalid_period`, `empty_body`, `invalid_pattern`) |
 | Carnet d'adresses (propre à chaque utilisateur) | `GET/POST /address-book` (`{"name", "email", "notes"}`, `409 contact_exists`), `PUT/DELETE /address-book/{id}` (`404` pour le contact d'un autre utilisateur) |
-| Étiquettes (propres à chaque utilisateur) | `GET/POST /labels` (`{"name", "color", "protected"}`, couleur `#rrggbb` ; `409 label_exists`, `label_limit`). Une étiquette `protected` exclut ses messages des suppressions groupées : `trash`/`delete` sur plusieurs ids les renvoie dans `skipped`, `POST /messages/delete-all` les compte dans `skipped` ; un message seul reste supprimable, `PUT/DELETE /labels/{id}` (la suppression retire l'étiquette des messages et renvoie `{"failed"}`). Poser ou retirer : `POST /messages/actions` avec `"action": "label"` ou `"unlabel"` et `labelId`. Vue : `GET /messages?view=label&labelId=`. Chaque message expose ses `keywords` (ceux du serveur et, pour un serveur qui refuse les mots-clés IMAP comme Outlook, ceux enregistrés dans LightMail uniquement) |
+| Étiquettes (propres à chaque utilisateur) | `GET/POST /labels` (`{"name", "color", "protected"}`, couleur `#rrggbb` ; `409 label_exists`, `label_limit`), `PUT/DELETE /labels/{id}` (la suppression retire l'étiquette des messages et renvoie `{"failed"}`), vue `GET /messages?view=label&labelId=` ([détails](#étiquettes)) |
 | File d'envoi | `GET /outbox`, `POST /outbox/{id}/cancel`, `POST /outbox/{id}/retry`, `DELETE /outbox/{id}` |
 | Divers | `GET /notifications`, `POST /notifications/read`, `DELETE /notifications[/{id}]`, `GET /events`, `GET/PUT /settings`, `GET /branding/logo`, `GET /metrics` (jeton), `GET /health` |
 | Administration (administrateurs, sinon `403`) | `GET /status`, `GET /metrics` (par session), `POST/DELETE /branding/logo`, `GET/POST /users` (création : `{"username", "password", "isAdmin"}`, `409 username_taken`), `PATCH /users/{id}` `{"isAdmin": bool}`, `DELETE /users/{id}` (pas soi-même ; supprime ses comptes mail et données locales) ; `409 last_admin` protège le dernier administrateur |
 
-Par rapport aux routes indicatives du cahier des charges, les actions sur les messages (lu, archive, déplacement, suppression…) sont regroupées dans `POST /messages/actions`, qui accepte jusqu'à 1 000 identifiants et renvoie le résultat message par message. L'envoi est asynchrone (`202` + élément de file d'envoi) ; son résultat arrive par SSE.
+## À savoir
+
+- Les actions sur les messages (lu, archive, déplacement, suppression…) passent toutes par `POST /messages/actions`, qui accepte jusqu'à 1 000 identifiants et renvoie le résultat message par message.
+- L'envoi est asynchrone : `202` avec l'élément de file d'envoi, puis le résultat arrive par SSE.
+- `POST /users`, `PATCH` et `DELETE /users/{id}` exigent `confirmPassword`, le mot de passe de l'administrateur.
+
+### Étiquettes
+
+- Poser ou retirer : `POST /messages/actions` avec `"action": "label"` ou `"unlabel"` et `labelId`.
+- Chaque message expose ses `keywords` : ceux du serveur et, sur un serveur qui refuse les mots-clés IMAP (Outlook), ceux enregistrés dans LightMail.
+- Une étiquette `protected` exclut ses messages des suppressions groupées : `trash` ou `delete` sur plusieurs ids les renvoie dans `skipped`, et `POST /messages/delete-all` les compte dans `skipped`. Un message seul reste supprimable.
